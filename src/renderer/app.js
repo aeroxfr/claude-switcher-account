@@ -92,6 +92,36 @@
     return rtf.format(Math.round(s / 86400), 'day');
   }
 
+  const PLAN_LABELS = { free: 'Free', pro: 'Pro', max5: 'Max 5x', max20: 'Max 20x', team: 'Team', enterprise: 'Enterprise' };
+
+  /** Jauges d'utilisation (session 5 h, semaine) d'après les mesures enregistrées par Claude. */
+  function usageBlock(a) {
+    const u = a.usage;
+    if (!u || (u.fiveHour === null && u.weekly === null)) return null;
+    const meter = (label, v, title) =>
+      v === null
+        ? null
+        : h(
+            'div',
+            { class: 'meter', title },
+            h('span', { class: 'meter-label', text: label }),
+            h('span', { class: 'meter-track' }, h('span', { class: `meter-fill${v >= 90 ? ' hot' : v >= 70 ? ' warm' : ''}`, style: { width: `${v}%` } })),
+            h('span', { class: 'meter-value', text: `${v} %` }),
+          );
+    const stale = Date.now() - u.at > 6 * 3600 * 1000;
+    return h(
+      'div',
+      { class: 'usage' },
+      meter('5 h', u.fiveHour, 'Limite de la session en cours (fenêtre de 5 heures)'),
+      meter('Semaine', u.weekly, 'Limite hebdomadaire, tous modèles'),
+      u.weeklyOpus !== null && u.weeklyOpus !== undefined ? meter('Opus', u.weeklyOpus, 'Limite hebdomadaire Opus') : null,
+      h('div', {
+        class: `usage-at${stale ? ' stale' : ''}`,
+        text: `Mesuré ${relTime(u.at)}${stale ? ' — se met à jour quand Claude est ouvert sur ce compte' : ''}`,
+      }),
+    );
+  }
+
   const isMac = () => state && state.platform === 'darwin';
   const isWin = () => state && state.platform === 'win32';
 
@@ -124,6 +154,7 @@
   function renderCard(a) {
     const s = sessionBadge(a);
     const badges = [];
+    if (a.plan) badges.push(h('span', { class: 'badge accent', text: PLAN_LABELS[a.plan] || a.plan, title: 'Abonnement' }));
     if (a.running) badges.push(h('span', { class: 'badge ok', text: 'Ouvert' }));
     badges.push(h('span', { class: `badge ${s.cls}`, text: s.text, title: s.title }));
     if (a.kind === 'principal') {
@@ -175,6 +206,7 @@
         h('div', { class: 'name-row' }, h('span', { class: 'name', text: a.name, title: a.name }), a.isDefault ? icon('star', 'star') : null),
         h('div', { class: 'email', text: a.email || 'Adresse e-mail non renseignée', title: a.email || undefined }),
         h('div', { class: 'badges' }, badges),
+        usageBlock(a),
       ),
       h('div', { class: 'card-actions' }, openBtn, moreBtn),
     );
@@ -467,6 +499,12 @@
       (m, ctx) => {
         const name = h('input', { type: 'text', id: 'f-name', maxlength: 60, required: true, placeholder: 'ex. Pro, Perso, Client X', value: editing ? a.name : '' });
         const email = h('input', { type: 'email', id: 'f-email', maxlength: 120, placeholder: 'vous@exemple.com', value: editing ? a.email : '' });
+        const plan = h(
+          'select',
+          { id: 'f-plan' },
+          h('option', { value: '' }, 'Non précisé'),
+          state.plans.map((p) => h('option', { value: p, selected: editing && a.plan === p }, PLAN_LABELS[p] || p)),
+        );
         const err = h('p', { class: 'error', role: 'alert' });
         const copyMcp = h('input', { type: 'checkbox', id: 'f-mcp', checked: true });
         const closeOthers = h('input', { type: 'checkbox', id: 'f-close', checked: isMac() });
@@ -480,7 +518,7 @@
               submit.disabled = true;
               try {
                 if (editing) {
-                  await call(api.updateAccount, a.id, { name: name.value, email: email.value, color });
+                  await call(api.updateAccount, a.id, { name: name.value, email: email.value, color, plan: plan.value });
                   ctx.close();
                   toast('Compte mis à jour.');
                 } else {
@@ -488,6 +526,7 @@
                     name: name.value,
                     email: email.value,
                     color,
+                    plan: plan.value,
                     copyMcp: copyMcp.checked,
                     closeOthersForLogin: closeOthers.checked,
                   });
@@ -515,6 +554,13 @@
             h('label', { for: 'f-email', text: 'Adresse e-mail (affichage)' }),
             email,
             h('span', { class: 'help', text: 'Aide à reconnaître le compte ; elle n’est envoyée nulle part.' }),
+          ),
+          h(
+            'div',
+            { class: 'field' },
+            h('label', { for: 'f-plan', text: 'Abonnement' }),
+            plan,
+            h('span', { class: 'help', text: 'Affiché sur la carte du compte. Claude ne l’enregistre pas sur le disque : Claude Switcher ne peut pas le lire sans utiliser vos jetons de connexion.' }),
           ),
           h('div', { class: 'field' }, h('span', { class: 'label', text: 'Couleur' }), colorPicker(color, (c) => (color = c))),
           editing
@@ -767,7 +813,11 @@
           toggle('hideAfterOpen', 'Masquer cette fenêtre après l’ouverture d’un compte'),
 
           h('div', { class: 'section-title', text: 'Raccourcis clavier globaux' }),
-          toggle('shortcutsEnabled', 'Activer les raccourcis', `${state.shortcutLabel}1 à 9 : ouvrir le compte n° 1 à 9 · ${state.shortcutLabel}0 : afficher cette fenêtre`),
+          toggle(
+            'shortcutsEnabled',
+            'Activer les raccourcis',
+            `${state.shortcutLabel}1 à 9 : ouvrir le compte n° 1 à 9 · ${state.shortcutLabel}0 : afficher cette fenêtre. Ces combinaisons sont réservées dans toutes les applications tant que l’option est active.`,
+          ),
           h('div', { class: 'field' }, prefix),
 
           h('div', { class: 'section-title', text: 'Démarrage' }),

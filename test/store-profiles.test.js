@@ -39,7 +39,7 @@ test('store : création, compte principal, ajout, ordre, défaut', () => {
 
 test('store : réglages Windows par défaut et validation', () => {
   const n = normalize({ settings: { shortcutPrefix: 'Meta+X', closeOthersOnSwitch: 'oui' } }, 'win32');
-  assert.equal(n.settings.shortcutPrefix, 'CommandOrControl+Alt');
+  assert.equal(n.settings.shortcutPrefix, 'Control+Alt+Shift');
   assert.equal(n.settings.closeOthersOnSwitch, true);
   assert.equal(normalize({}, 'win32').settings.closeOthersOnSwitch, true);
   const bad = normalize({ accounts: [{ id: '../../etc', name: 'x' }, { id: 'p-12345678', name: 'ok' }] });
@@ -154,4 +154,30 @@ test('profils : mise à la corbeille', async () => {
   const dest = await profiles.trashProfile(prof, path.join(root, 'trash'), 'p-x');
   assert.ok(!fs.existsSync(prof));
   assert.equal(fs.readFileSync(path.join(dest, 'f'), 'utf8'), 'x');
+});
+
+test('raccourcis : désactivés par défaut, jamais Ctrl+Alt (AltGr) sous Windows, migration v1', () => {
+  assert.equal(normalize({}, 'win32').settings.shortcutsEnabled, false);
+  assert.equal(normalize({ settings: { shortcutsEnabled: true, shortcutPrefix: 'CommandOrControl+Alt' } }, 'win32').settings.shortcutsEnabled, false);
+  assert.equal(normalize({ settings: { shortcutPrefix: 'Control+Alt' } }, 'win32').settings.shortcutPrefix, 'Control+Alt+Shift');
+  assert.equal(normalize({ settings: { shortcutPrefix: 'CommandOrControl+Alt' } }, 'darwin').settings.shortcutPrefix, 'Control+Alt+Command');
+  const v2 = normalize({ settingsVersion: 2, settings: { shortcutsEnabled: true, shortcutPrefix: 'Control+Shift' } }, 'win32');
+  assert.equal(v2.settings.shortcutsEnabled, true);
+  assert.equal(v2.settings.shortcutPrefix, 'Control+Shift');
+});
+
+test('abonnement : valeurs connues uniquement', () => {
+  const n = normalize({ accounts: [{ id: 'p-12345678', name: 'a', plan: 'max20' }, { id: 'p-87654321', name: 'b', plan: 'hacker' }] });
+  assert.equal(n.accounts[1].plan, 'max20');
+  assert.equal(n.accounts[2].plan, '');
+});
+
+test('utilisation : dernière mesure enregistrée par Claude', () => {
+  const dir = tmp();
+  fs.writeFileSync(
+    path.join(dir, 'plan-usage-history.json'),
+    JSON.stringify({ version: 2, samples: [{ t: 2, org: 'o', u: { fh: 99, sd: 14 } }, { t: 3, org: 'o', u: { fh: 0, sd: 14.6, so: 120, xu: 29.2 } }, { t: 1, org: 'o', u: { fh: 50 } }] }),
+  );
+  assert.deepEqual(profiles.readUsage(dir), { at: 3, fiveHour: 0, weekly: 15, weeklyOpus: 100, weeklySonnet: null });
+  assert.equal(profiles.readUsage(path.join(dir, 'absent')), null);
 });

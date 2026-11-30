@@ -63,14 +63,22 @@ The interface is in French; button names are given below in French with a transl
    only for display). A blank Claude window opens. Sign in the normal way; you only do
    this once.
 3. **Switch**: click **Basculer / Ouvrir** (Switch / Open) on an account, double-click it, or press **1–9** in
-   the window. Global shortcuts: **⌘⌥1…9** on macOS, **Ctrl+Alt+1…9** on Windows.
-   **⌘⌥0** or **Ctrl+Alt+0** shows the window. You can change the key combination in
-   **Réglages** (Settings).
-4. **Default account**: **⋯ › Définir par défaut** (Set as default, star). The tray menu can open it, and so can
+   the window.
+4. **Global shortcuts** (off by default): turn them on in **Réglages** (Settings).
+   **⌃⌥⌘1…9** on macOS, **Ctrl+Alt+Shift+1…9** on Windows; **0** shows the window.
+   Only combinations that never type a character are offered: on Windows, Ctrl+Alt is
+   AltGr, and reserving Ctrl+Alt+digit would block `@ # { [ | \ ^ ~` on AZERTY keyboards.
+5. **Usage and plan**: each card shows the current **5-hour** and **weekly** usage, as
+   recorded by Claude Desktop itself in the profile (`plan-usage-history.json`). Claude
+   refreshes this every few minutes while it runs on that account; the card says when it
+   was measured. The subscription (Pro, Max 5x, Max 20x, Team…) is set in **⋯ › Modifier…**:
+   Claude does not store it on disk, and Claude Switcher will not use your session tokens
+   to fetch it.
+6. **Default account**: **⋯ › Définir par défaut** (Set as default, star). The tray menu can open it, and so can
    startup if you turn that option on.
-5. **Backups**: **⋯ › Sauvegardes…** (Backups) while the account is closed. Caches and large files that
+7. **Backups**: **⋯ › Sauvegardes…** (Backups) while the account is closed. Caches and large files that
    can be downloaded again are skipped.
-6. **Direct launch**: **⋯ › Raccourci sur le Bureau** (desktop shortcut, Windows) or
+8. **Direct launch**: **⋯ › Raccourci sur le Bureau** (desktop shortcut, Windows) or
    **Copier la commande de lancement** (copy launch command, macOS; for Raycast, Alfred,
    Automator…):
 

@@ -36,7 +36,9 @@ const windows = require('./windows');
 const { Updater } = require('./updater');
 const UPDATE_PUBLIC_KEY = require('./update-key').PUBLIC_KEY;
 const PKG = require('../package.json');
-const { Store, COLORS, PREFIXES } = require('./store');
+const { Store, COLORS, PLANS, prefixesFor } = require('./store');
+
+const PREFIXES = prefixesFor(process.platform);
 
 const IS_MAC = process.platform === 'darwin';
 const IS_WIN = process.platform === 'win32';
@@ -159,7 +161,8 @@ function start() {
     const parts = prefix.split('+');
     if (IS_MAC) {
       const sym = { CommandOrControl: '⌘', Command: '⌘', Control: '⌃', Alt: '⌥', Shift: '⇧' };
-      return parts.map((p) => sym[p] || p).join('');
+      const order = ['Control', 'Alt', 'Shift', 'Command', 'CommandOrControl'];
+      return [...parts].sort((a, b) => order.indexOf(a) - order.indexOf(b)).map((p) => sym[p] || p).join('');
     }
     const name = { CommandOrControl: 'Ctrl', Control: 'Ctrl', Alt: 'Alt', Shift: 'Maj' };
     return parts.map((p) => name[p] || p).join('+') + '+';
@@ -204,6 +207,7 @@ function start() {
       shortcutLabel: accelLabel(prefix),
       shortcutFailures,
       colors: COLORS,
+      plans: PLANS,
       defaultId: store.defaultId,
       loadReport: store.loadReport,
       selfUpdate: updater
@@ -237,6 +241,8 @@ function start() {
           everSignedIn: st.everSignedIn,
           sessionExpiresAt: st.sessionExpiresAt === undefined ? 'unknown' : st.sessionExpiresAt,
           sameAccountAs: dupes,
+          plan: a.plan || '',
+          usage: st.usage,
         };
       }),
     };
@@ -488,7 +494,8 @@ function start() {
     const name = checkText(input && input.name, 'Le nom', 60, true);
     const email = checkEmail(input && input.email);
     const color = COLORS.includes(input && input.color) ? input.color : store.nextColor();
-    const acc = { id: `p-${crypto.randomBytes(4).toString('hex')}`, kind: 'profile', name, email, color, createdAt: Date.now() };
+    const plan = PLANS.includes(input && input.plan) ? input.plan : '';
+    const acc = { id: `p-${crypto.randomBytes(4).toString('hex')}`, kind: 'profile', name, email, color, plan, createdAt: Date.now() };
     const dir = profileDir(acc);
     await profiles.ensureProfileDir(dir, acc);
     let mcpCopied = false;
@@ -519,6 +526,7 @@ function start() {
     if (patch && 'name' in patch) next.name = checkText(patch.name, 'Le nom', 60, true);
     if (patch && 'email' in patch) next.email = checkEmail(patch.email);
     if (patch && COLORS.includes(patch.color)) next.color = patch.color;
+    if (patch && 'plan' in patch) next.plan = PLANS.includes(patch.plan) ? patch.plan : '';
     const updated = store.update(id, next);
     if (updated.kind !== 'principal') await profiles.writeMeta(profileDir(updated), updated);
     updateTray();

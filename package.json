@@ -1,7 +1,7 @@
 {
   "name": "claude-switcher",
   "productName": "Claude Switcher",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "Multi-account manager for Claude Desktop (macOS & Windows): one isolated profile per account, switch in one click.",
   "updateRepository": "aeroxfr/claude-switcher-account",
   "repository": {

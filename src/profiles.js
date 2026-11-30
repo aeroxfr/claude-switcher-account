@@ -92,6 +92,7 @@ async function writeMeta(dir, account) {
     name: account.name,
     email: account.email || '',
     color: account.color,
+    plan: account.plan || '',
     createdAt: account.createdAt,
   };
   await writeJsonAtomic(path.join(dir, META_FILE), meta).catch(() => {});
@@ -165,6 +166,34 @@ function readSessionExpiry(dir) {
   }
 }
 
+/**
+ * Dernière mesure d'utilisation du forfait, telle que Claude Desktop l'enregistre
+ * lui-même dans le profil (plan-usage-history.json, toutes les ~4-5 min tant que
+ * Claude est ouvert sur ce compte). Pourcentages 0–100. null si aucune mesure.
+ */
+function readUsage(dir) {
+  let d;
+  try {
+    d = JSON.parse(fs.readFileSync(path.join(dir, 'plan-usage-history.json'), 'utf8'));
+  } catch {
+    return null;
+  }
+  const samples = Array.isArray(d && d.samples) ? d.samples : [];
+  let last = null;
+  for (const s of samples) {
+    if (s && Number.isFinite(s.t) && s.u && typeof s.u === 'object' && (!last || s.t > last.t)) last = s;
+  }
+  if (!last) return null;
+  const pct = (v) => (Number.isFinite(v) ? Math.max(0, Math.min(100, Math.round(v))) : null);
+  return {
+    at: last.t,
+    fiveHour: pct(last.u.fh),
+    weekly: pct(last.u.sd),
+    weeklyOpus: pct(last.u.so),
+    weeklySonnet: pct(last.u.sn),
+  };
+}
+
 /** État d'un profil, pour l'affichage. Ne renvoie aucune donnée sensible. */
 function readProfileStatus(dir) {
   const st = { exists: exists(dir), accountUuid: null, everSignedIn: false, sessionExpiresAt: undefined };
@@ -179,6 +208,7 @@ function readProfileStatus(dir) {
     /* profil neuf */
   }
   st.sessionExpiresAt = readSessionExpiry(dir);
+  st.usage = readUsage(dir);
   return st;
 }
 
@@ -348,6 +378,7 @@ module.exports = {
   chromeTimeToMs,
   readSessionExpiry,
   readProfileStatus,
+  readUsage,
   shouldCopy,
   backupProfile,
   listBackups,

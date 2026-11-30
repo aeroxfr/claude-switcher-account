@@ -66,14 +66,23 @@ Claude Switcher se trouve dans la barre de menus (macOS) ou dans la zone de noti
    adresse e-mail (servant seulement à l'affichage). Une fenêtre Claude vierge s'ouvre.
    Connectez-vous normalement ; vous ne le ferez qu'une fois.
 3. **Basculer** : bouton **Basculer / Ouvrir** sur un compte, double-clic, ou touches
-   **1 à 9** dans la fenêtre. Raccourcis globaux : **⌘⌥1…9** sur macOS, **Ctrl+Alt+1…9**
-   sur Windows. **⌘⌥0** ou **Ctrl+Alt+0** affiche la fenêtre. La combinaison se modifie
-   dans les **Réglages**.
-4. **Compte par défaut** : **⋯ › Définir par défaut** (étoile). Le menu de l'icône peut
+   **1 à 9** dans la fenêtre.
+4. **Raccourcis globaux** (désactivés par défaut) : à activer dans les **Réglages**.
+   **⌃⌥⌘1…9** sur macOS, **Ctrl+Alt+Maj+1…9** sur Windows ; **0** affiche la fenêtre.
+   Seules des combinaisons qui ne tapent jamais de caractère sont proposées : sous Windows,
+   Ctrl+Alt équivaut à AltGr, et réserver Ctrl+Alt+chiffre bloquerait `@ # { [ | \ ^ ~`
+   sur un clavier AZERTY.
+5. **Utilisation et abonnement** : chaque carte affiche l'utilisation de la **session de
+   5 h** et de la **semaine**, telle que Claude Desktop l'enregistre lui-même dans le profil
+   (`plan-usage-history.json`). Claude la rafraîchit toutes les quelques minutes tant qu'il
+   est ouvert sur ce compte ; la carte indique quand elle a été mesurée. L'abonnement (Pro,
+   Max 5x, Max 20x, Team…) se choisit dans **⋯ › Modifier…** : Claude ne l'enregistre pas sur
+   le disque, et Claude Switcher n'utilise pas vos jetons de connexion pour le récupérer.
+6. **Compte par défaut** : **⋯ › Définir par défaut** (étoile). Le menu de l'icône peut
    l'ouvrir, de même que le démarrage si vous activez l'option.
-5. **Sauvegardes** : **⋯ › Sauvegardes…**, compte fermé. Les caches et les gros fichiers
+7. **Sauvegardes** : **⋯ › Sauvegardes…**, compte fermé. Les caches et les gros fichiers
    retéléchargeables sont exclus.
-6. **Lancement direct** : **⋯ › Raccourci sur le Bureau** (Windows) ou **Copier la commande
+8. **Lancement direct** : **⋯ › Raccourci sur le Bureau** (Windows) ou **Copier la commande
    de lancement** (macOS ; pour Raycast, Alfred, Automator…) :
 
    ```bash

@@ -669,3 +669,60 @@ select {
     display: none;
   }
 }
+
+/* ---------- utilisation du forfait ---------- */
+
+.usage {
+  margin-top: 8px;
+  display: grid;
+  gap: 4px;
+  max-width: 260px;
+}
+
+.meter {
+  display: grid;
+  grid-template-columns: 56px 1fr 38px;
+  align-items: center;
+  gap: 8px;
+  font-size: 11.5px;
+}
+
+.meter-label {
+  color: var(--muted);
+}
+
+.meter-track {
+  height: 6px;
+  border-radius: 999px;
+  background: var(--surface-2);
+  overflow: hidden;
+}
+
+.meter-fill {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  background: var(--ok);
+}
+
+.meter-fill.warm {
+  background: var(--warn);
+}
+
+.meter-fill.hot {
+  background: var(--danger);
+}
+
+.meter-value {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.usage-at {
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.usage-at.stale {
+  color: var(--warn);
+}

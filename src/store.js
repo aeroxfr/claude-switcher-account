@@ -10,7 +10,14 @@ const fs = require('node:fs');
 const path = require('node:path');
 
 const COLORS = ['#6366f1', '#0ea5e9', '#10b981', '#f59e0b', '#ef4444', '#ec4899', '#8b5cf6', '#14b8a6'];
-const PREFIXES = ['CommandOrControl+Alt', 'Control+Alt', 'CommandOrControl+Shift', 'Alt+Shift'];
+// Combinaisons proposées pour les raccourcis globaux. Aucune ne sert à taper un
+// caractère : sous Windows, Ctrl+Alt = AltGr (AZERTY : @ # { [ | \ ^ ~ `), et
+// Alt+Maj change la disposition du clavier ; sur Mac, ⌥ seul produit des caractères.
+function prefixesFor(platform = process.platform) {
+  return platform === 'darwin' ? ['Control+Alt+Command', 'Control+Alt', 'Control+Shift'] : ['Control+Alt+Shift', 'Control+Shift'];
+}
+const PLANS = ['free', 'pro', 'max5', 'max20', 'team', 'enterprise'];
+const SETTINGS_VERSION = 2;
 
 function defaultSettings() {
   return {
@@ -20,8 +27,9 @@ function defaultSettings() {
     // soient fermées) et pour éviter que plusieurs instances se disputent le
     // dossier de préparation des mises à jour.
     closeOthersOnSwitch: true,
-    shortcutsEnabled: true,
-    shortcutPrefix: 'CommandOrControl+Alt',
+    // Désactivés par défaut : un raccourci global capture la touche dans toutes les applications.
+    shortcutsEnabled: false,
+    shortcutPrefix: prefixesFor()[0],
     launchAtLogin: false,
     openDefaultOnLaunch: false,
     hideAfterOpen: true,
@@ -54,6 +62,7 @@ function cleanAccount(a, i) {
     name: str(a.name, 60) || (id === 'principal' ? 'Compte principal' : 'Compte'),
     email: str(a.email, 120),
     color: isColor(a.color) ? a.color : COLORS[i % COLORS.length],
+    plan: PLANS.includes(a.plan) ? a.plan : '',
     createdAt: Number.isFinite(a.createdAt) ? a.createdAt : Date.now(),
     lastOpenedAt: Number.isFinite(a.lastOpenedAt) ? a.lastOpenedAt : null,
   };
@@ -72,18 +81,22 @@ function normalize(raw, platform = process.platform) {
   });
   if (!seen.has('principal')) accounts.unshift(principalAccount());
   const s = { ...defaultSettings(), ...(data.settings && typeof data.settings === 'object' ? data.settings : {}) };
+  // Version 1 : raccourcis actifs par défaut avec Ctrl+Alt (= AltGr sous Windows),
+  // qui bloquait des touches. On les désactive une fois pour tout le monde.
+  if (raw && typeof raw === 'object' && !(data.settingsVersion >= SETTINGS_VERSION)) s.shortcutsEnabled = false;
+  const prefixes = prefixesFor(platform);
   const settings = {
     claudePath: typeof s.claudePath === 'string' && s.claudePath ? s.claudePath : null,
     closeOthersOnSwitch: !!s.closeOthersOnSwitch,
     shortcutsEnabled: !!s.shortcutsEnabled,
-    shortcutPrefix: PREFIXES.includes(s.shortcutPrefix) ? s.shortcutPrefix : PREFIXES[0],
+    shortcutPrefix: prefixes.includes(s.shortcutPrefix) ? s.shortcutPrefix : prefixes[0],
     launchAtLogin: !!s.launchAtLogin,
     openDefaultOnLaunch: !!s.openDefaultOnLaunch,
     hideAfterOpen: s.hideAfterOpen !== false,
     autoUpdate: s.autoUpdate !== false,
   };
   const defaultId = accounts.some((a) => a.id === data.defaultId) ? data.defaultId : 'principal';
-  return { version: 1, defaultId, accounts, settings };
+  return { version: 1, settingsVersion: SETTINGS_VERSION, defaultId, accounts, settings };
 }
 
 class Store {
@@ -237,4 +250,4 @@ class Store {
   }
 }
 
-module.exports = { Store, normalize, defaultSettings, COLORS, PREFIXES };
+module.exports = { Store, normalize, defaultSettings, COLORS, PLANS, prefixesFor };
