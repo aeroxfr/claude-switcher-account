@@ -34,6 +34,8 @@ const profiles = require('./profiles');
 const updates = require('./updates');
 const windows = require('./windows');
 const { Updater } = require('./updater');
+const usageLib = require('./usage');
+const i18n = require('./renderer/i18n');
 const UPDATE_PUBLIC_KEY = require('./update-key').PUBLIC_KEY;
 const PKG = require('../package.json');
 const { Store, COLORS, PLANS, prefixesFor } = require('./store');
@@ -89,6 +91,18 @@ function log(...parts) {
 }
 
 class UserError extends Error {}
+
+/** Langue de l'interface : réglage « language » (auto = langue du système). */
+let currentLang = 'fr';
+const t = (key, vars) => i18n.translate(currentLang, key, vars);
+function resolveLang(setting) {
+  if (setting === 'fr' || setting === 'en') return setting;
+  try {
+    return String(app.getLocale() || '').toLowerCase().startsWith('fr') ? 'fr' : 'en';
+  } catch {
+    return 'fr';
+  }
+}
 
 /* ------------------------------------------------------------------ */
 /* Instance unique de l'outil                                          */
@@ -179,7 +193,7 @@ function start() {
   function friendly(e) {
     if (e instanceof UserError) return e.message;
     log('Erreur', e);
-    return `Erreur inattendue : ${e && e.message ? e.message : String(e)}`;
+    return t('Erreur inattendue : {message}', { message: e && e.message ? e.message : String(e) });
   }
 
   /* ----------------------------- état ------------------------------- */
@@ -207,6 +221,11 @@ function start() {
       shortcutLabel: accelLabel(prefix),
       shortcutFailures,
       colors: COLORS,
+      lang: currentLang,
+      leastUsedId: (() => {
+        const lu = leastUsedAccount();
+        return lu ? lu.id : null;
+      })(),
       plans: PLANS,
       defaultId: store.defaultId,
       loadReport: store.loadReport,
@@ -312,10 +331,10 @@ function start() {
     if (!claudePath) {
       throw new UserError(
         store.settings.claudePath
-          ? `Claude Desktop est introuvable à l'emplacement choisi (${store.settings.claudePath}).`
+          ? t("Claude Desktop est introuvable à l'emplacement choisi ({path}).", { path: store.settings.claudePath })
           : IS_WIN
-            ? 'Claude Desktop est introuvable (ni paquet MSIX « Claude », ni installation classique). Installez-le depuis claude.ai/download, puis cliquez sur « Détection automatique » dans les réglages.'
-            : 'Claude Desktop est introuvable. Indiquez son emplacement dans les réglages.',
+            ? t('Claude Desktop est introuvable (ni paquet MSIX « Claude », ni installation classique). Installez-le depuis claude.ai/download, puis cliquez sur « Détection automatique » dans les réglages.')
+            : t('Claude Desktop est introuvable. Indiquez son emplacement dans les réglages.'),
       );
     }
     return claudePath;
@@ -329,7 +348,7 @@ function start() {
       const ok = await platform.closeInstance(inst.pid);
       if (!ok) {
         warnings.push(
-          `« ${owner.name} » ne s'est pas fermé et reste ouvert en parallèle. Quittez-le pour que Claude puisse se mettre à jour.`,
+          t("« {name} » ne s'est pas fermé et reste ouvert en parallèle. Quittez-le pour que Claude puisse se mettre à jour.", { name: owner.name }),
         );
       }
     }
@@ -355,7 +374,7 @@ function start() {
         if (!updateState || !updateState.shipItRunning) break;
       }
       if (updateState && updateState.shipItRunning && !instances.length) {
-        warnings.push("La mise à jour de Claude prend plus de temps que prévu ; Claude est ouvert quand même.");
+        warnings.push(t('La mise à jour de Claude prend plus de temps que prévu ; Claude est ouvert quand même.'));
       }
       // Laisse le temps au bundle remis en place d'être lisible.
       for (let i = 0; i < 20 && !platform.exists(path.join(claudePath, 'Contents', 'Info.plist')); i++) {
@@ -370,7 +389,7 @@ function start() {
   function openAccount(id, opts = {}) {
     return serialize(async () => {
       const acc = store.get(id);
-      if (!acc) throw new UserError('Compte introuvable.');
+      if (!acc) throw new UserError(t('Compte introuvable.'));
       busyIds.add(id);
       pushState();
       try {
@@ -432,7 +451,7 @@ function start() {
       await closeOtherAccounts(null, warnings);
       if (instances.length) {
         throw new UserError(
-          "Une fenêtre Claude est restée ouverte (confirmation en attente, ou instance non gérée par Claude Switcher). Quittez-la, puis réessayez.",
+          t('Une fenêtre Claude est restée ouverte (confirmation en attente, ou instance non gérée par Claude Switcher). Quittez-la, puis réessayez.'),
         );
       }
       if (IS_MAC) {
@@ -467,7 +486,7 @@ function start() {
       if (!extra.length) return;
       for (const i of extra) await platform.closeInstance(i.pid);
       log(`Doublon refermé pour ${acc.id}`, extra.map((i) => i.pid));
-      notify(APP_NAME, `Claude avait ouvert une seconde fenêtre sur « ${acc.name} » : elle a été refermée.`);
+      notify(APP_NAME, t('Claude avait ouvert une seconde fenêtre sur « {name} » : elle a été refermée.', { name: acc.name }));
     }, 5000);
   }
 
@@ -479,19 +498,19 @@ function start() {
 
   function checkText(v, label, max, required) {
     const s = typeof v === 'string' ? v.trim() : '';
-    if (required && !s) throw new UserError(`${label} est obligatoire.`);
-    if (s.length > max) throw new UserError(`${label} est trop long (${max} caractères maximum).`);
+    if (required && !s) throw new UserError(t('{label} est obligatoire.', { label }));
+    if (s.length > max) throw new UserError(t('{label} est trop long ({max} caractères maximum).', { label, max }));
     return s;
   }
 
   function checkEmail(v) {
-    const s = checkText(v, "L'adresse e-mail", 120, false);
-    if (s && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(s)) throw new UserError("L'adresse e-mail ne semble pas valide.");
+    const s = checkText(v, t("L'adresse e-mail"), 120, false);
+    if (s && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(s)) throw new UserError(t("L'adresse e-mail ne semble pas valide."));
     return s;
   }
 
   async function addAccount(input) {
-    const name = checkText(input && input.name, 'Le nom', 60, true);
+    const name = checkText(input && input.name, t('Le nom'), 60, true);
     const email = checkEmail(input && input.email);
     const color = COLORS.includes(input && input.color) ? input.color : store.nextColor();
     const plan = PLANS.includes(input && input.plan) ? input.plan : '';
@@ -521,9 +540,9 @@ function start() {
 
   async function updateAccount(id, patch) {
     const acc = store.get(id);
-    if (!acc) throw new UserError('Compte introuvable.');
+    if (!acc) throw new UserError(t('Compte introuvable.'));
     const next = {};
-    if (patch && 'name' in patch) next.name = checkText(patch.name, 'Le nom', 60, true);
+    if (patch && 'name' in patch) next.name = checkText(patch.name, t('Le nom'), 60, true);
     if (patch && 'email' in patch) next.email = checkEmail(patch.email);
     if (patch && COLORS.includes(patch.color)) next.color = patch.color;
     if (patch && 'plan' in patch) next.plan = PLANS.includes(patch.plan) ? patch.plan : '';
@@ -537,14 +556,14 @@ function start() {
   async function assertClosed(acc) {
     await refreshInstances(false);
     if (runningMap().has(acc.id)) {
-      throw new UserError(`Fermez d'abord Claude sur « ${acc.name} » (menu Claude › Quitter), puis réessayez.`);
+      throw new UserError(t("Fermez d'abord Claude sur « {name} » (menu Claude › Quitter), puis réessayez.", { name: acc.name }));
     }
   }
 
   async function removeAccount(id) {
     const acc = store.get(id);
-    if (!acc) throw new UserError('Compte introuvable.');
-    if (acc.kind === 'principal') throw new UserError('Le compte principal ne peut pas être retiré.');
+    if (!acc) throw new UserError(t('Compte introuvable.'));
+    if (acc.kind === 'principal') throw new UserError(t('Le compte principal ne peut pas être retiré.'));
     await assertClosed(acc);
     const movedTo = await profiles.trashProfile(profileDir(acc), DIRS.trash, `${acc.id}-${acc.name.replace(/[^\w-]+/g, '_')}`);
     store.remove(id);
@@ -557,7 +576,7 @@ function start() {
 
   async function backupAccount(id) {
     const acc = store.get(id);
-    if (!acc) throw new UserError('Compte introuvable.');
+    if (!acc) throw new UserError(t('Compte introuvable.'));
     await assertClosed(acc);
     busyIds.add(id);
     pushState();
@@ -573,7 +592,7 @@ function start() {
 
   async function restoreAccount(id, backupName) {
     const acc = store.get(id);
-    if (!acc) throw new UserError('Compte introuvable.');
+    if (!acc) throw new UserError(t('Compte introuvable.'));
     await assertClosed(acc);
     busyIds.add(id);
     pushState();
@@ -589,7 +608,7 @@ function start() {
 
   function createShortcut(id) {
     const acc = store.get(id);
-    if (!acc) throw new UserError('Compte introuvable.');
+    if (!acc) throw new UserError(t('Compte introuvable.'));
     if (IS_WIN) {
       const safe = acc.name.replace(/[<>:"/\\|?*]+/g, '_');
       const lnk = path.join(app.getPath('desktop'), `Claude - ${safe}.lnk`);
@@ -597,11 +616,11 @@ function start() {
       const ok = shell.writeShortcutLink(lnk, 'create', {
         target: process.execPath,
         args,
-        description: `Ouvrir Claude sur le compte ${acc.name}`,
+        description: t('Ouvrir Claude sur le compte {name}', { name: acc.name }),
         icon: process.execPath,
         iconIndex: 0,
       });
-      if (!ok) throw new UserError('Impossible de créer le raccourci sur le Bureau.');
+      if (!ok) throw new UserError(t('Impossible de créer le raccourci sur le Bureau.'));
       return { kind: 'file', path: lnk };
     }
     const cmd = `open -n -a "${APP_NAME}" --args --open=${acc.id}`;
@@ -623,10 +642,11 @@ function start() {
 
   async function updateSettings(patch) {
     const next = {};
-    for (const k of ['closeOthersOnSwitch', 'shortcutsEnabled', 'launchAtLogin', 'openDefaultOnLaunch', 'hideAfterOpen', 'autoUpdate']) {
+    for (const k of ['closeOthersOnSwitch', 'shortcutsEnabled', 'launchAtLogin', 'openDefaultOnLaunch', 'hideAfterOpen', 'autoUpdate', 'usageAlerts']) {
       if (patch && k in patch) next[k] = !!patch[k];
     }
     if (patch && PREFIXES.includes(patch.shortcutPrefix)) next.shortcutPrefix = patch.shortcutPrefix;
+    if (patch && ['auto', 'fr', 'en'].includes(patch.language)) next.language = patch.language;
     if (patch && 'claudePath' in patch) {
       if (patch.claudePath === null) next.claudePath = null;
       else if (typeof patch.claudePath === 'string') {
@@ -639,12 +659,16 @@ function start() {
             throw new UserError(e.message);
           }
         } else if (!platform.exists(p)) {
-          throw new UserError('Cet emplacement de Claude Desktop est introuvable.');
+          throw new UserError(t('Cet emplacement de Claude Desktop est introuvable.'));
         }
         next.claudePath = p;
       }
     }
     store.updateSettings(next);
+    if ('language' in next) {
+      currentLang = resolveLang(store.settings.language);
+      buildAppMenu();
+    }
     if ('launchAtLogin' in next) applyLoginItem();
     if ('claudePath' in next) claudePath = await platform.findClaude(store.settings.claudePath);
     registerShortcuts();
@@ -676,6 +700,45 @@ function start() {
     return true;
   }
 
+  /* ---------------- utilisation : moins utilisé, alertes --------------- */
+
+  function usageOf(acc) {
+    return profiles.readUsage(profileDir(acc));
+  }
+
+  function leastUsedAccount() {
+    return usageLib.leastUsed(store.accounts.map((a) => ({ id: a.id, name: a.name, usage: usageOf(a) })));
+  }
+
+  function openLeastUsed() {
+    const lu = leastUsedAccount();
+    if (!lu) throw new UserError(t("Aucune mesure d'utilisation pour l'instant : ouvrez chaque compte au moins une fois."));
+    return openAccount(lu.id).then((r) => ({ ...r, id: lu.id, name: lu.name }));
+  }
+
+  // Dernier palier signalé par compte et par limite ; null = première lecture
+  // (on ne notifie pas ce qui était déjà dépassé au démarrage).
+  const alerted = new Map();
+  function checkUsageAlerts() {
+    for (const a of store.accounts) {
+      const u = usageOf(a);
+      const prev = alerted.get(a.id);
+      const now = { fh: usageLib.alertLevel(u && u.fiveHour), sd: usageLib.alertLevel(u && u.weekly) };
+      alerted.set(a.id, now);
+      if (!prev || !store.settings.usageAlerts) continue;
+      for (const [k, label] of [
+        ['fh', t('la session de 5 h')],
+        ['sd', t('la limite hebdomadaire')],
+      ]) {
+        if (now[k] > prev[k]) {
+          const value = k === 'fh' ? u.fiveHour : u.weekly;
+          notify(APP_NAME, t('« {name} » a atteint {value} % de {limit}.', { name: a.name, value, limit: label }));
+        }
+      }
+    }
+    updateTray();
+  }
+
   /* ------------- mises à jour de Claude Switcher (GitHub) ------------ */
 
   function createUpdater() {
@@ -703,7 +766,7 @@ function start() {
       pushState();
       if (st.status === 'ready' && selfUpdateNotified !== st.version) {
         selfUpdateNotified = st.version;
-        notify(APP_NAME, `Claude Switcher ${st.version} est prêt : redémarrez l'outil pour l'installer (Claude n'est pas fermé).`);
+        notify(APP_NAME, t("Claude Switcher {version} est prêt : redémarrez l'outil pour l'installer (Claude n'est pas fermé).", { version: st.version }));
         if (testOk && process.env.CLAUDE_SWITCHER_UPDATE_TEST_AUTOINSTALL === '1') installSelfUpdate().catch((e) => log(e));
       }
     });
@@ -717,7 +780,7 @@ function start() {
   }
 
   async function installSelfUpdate() {
-    if (!updater) throw new UserError('Module de mise à jour indisponible.');
+    if (!updater) throw new UserError(t('Module de mise à jour indisponible.'));
     await updater.install();
     log('Fermeture pour mise à jour de Claude Switcher');
     quitting = true;
@@ -766,8 +829,15 @@ function start() {
     if (!tray || tray.isDestroyed() || quitting) return;
     const running = runningMap();
     const prefix = store.settings.shortcutPrefix;
+    const gauge = (a) => {
+      const u = usageOf(a);
+      if (!u || (u.fiveHour === null && u.weekly === null)) return '';
+      return [u.fiveHour !== null ? t('5 h {v} %', { v: u.fiveHour }) : null, u.weekly !== null ? t('sem. {v} %', { v: u.weekly }) : null].filter(Boolean).join(' · ');
+    };
+    const lu = leastUsedAccount();
     const items = store.accounts.map((a, i) => ({
-      label: `${a.name}${a.email ? `  —  ${a.email}` : ''}${a.id === store.defaultId ? '  ★' : ''}`,
+      label: `${a.name}${a.id === store.defaultId ? '  ★' : ''}${!IS_MAC && gauge(a) ? `   ${gauge(a)}` : ''}`,
+      sublabel: IS_MAC ? gauge(a) || a.email || undefined : undefined,
       type: 'checkbox',
       checked: running.has(a.id),
       accelerator: store.settings.shortcutsEnabled && i < 9 ? `${prefix}+${i + 1}` : undefined,
@@ -778,13 +848,13 @@ function start() {
       },
     }));
     const menu = Menu.buildFromTemplate([
-      { label: 'Ouvrir Claude sur…', enabled: false },
+      { label: t('Ouvrir Claude sur…'), enabled: false },
       ...items,
       { type: 'separator' },
       ...(updateState && updateState.pending
         ? [
             {
-              label: `Installer la mise à jour de Claude (${updateState.stagedVersion})`,
+              label: t('Installer la mise à jour de Claude ({version})', { version: updateState.stagedVersion }),
               click: () =>
                 installUpdate()
                   .then((r) => r.warnings.forEach((w) => notify(APP_NAME, w)))
@@ -795,18 +865,19 @@ function start() {
         : []),
       ...(updater && updater.state.status === 'ready'
         ? [
-            { label: `Redémarrer pour mettre à jour Claude Switcher (${updater.state.version})`, click: () => installSelfUpdate().catch((e) => notify(APP_NAME, friendly(e))) },
+            { label: t('Redémarrer pour mettre à jour Claude Switcher ({version})', { version: updater.state.version }), click: () => installSelfUpdate().catch((e) => notify(APP_NAME, friendly(e))) },
             { type: 'separator' },
           ]
         : []),
-      { label: 'Compte par défaut', click: () => openWithFeedback(store.defaultId) },
-      { label: 'Gérer les comptes…', click: () => showWindow() },
+      ...(lu ? [{ label: t('Le moins utilisé : {name}', { name: lu.name }), click: () => openWithFeedback(lu.id) }] : []),
+      { label: t('Compte par défaut'), click: () => openWithFeedback(store.defaultId) },
+      { label: t('Gérer les comptes…'), click: () => showWindow() },
       { type: 'separator' },
-      { label: `Quitter ${APP_NAME}`, click: () => app.quit() },
+      { label: t('Quitter {app}', { app: APP_NAME }), click: () => app.quit() },
     ]);
     tray.setContextMenu(menu);
     const n = running.size;
-    tray.setToolTip(n ? `${APP_NAME} — ${n} compte(s) ouvert(s)` : APP_NAME);
+    tray.setToolTip(n ? t('{app} — {n} compte(s) ouvert(s)', { app: APP_NAME, n }) : APP_NAME);
   }
 
   function createTray() {
@@ -820,8 +891,8 @@ function start() {
 
   function createWindow() {
     win = new BrowserWindow({
-      width: 480,
-      height: 660,
+      width: 520,
+      height: 720,
       minWidth: 400,
       minHeight: 480,
       show: false,
@@ -856,6 +927,10 @@ function start() {
     if (!app.isPackaged && process.env.CLAUDE_SWITCHER_SCREENSHOT) {
       win.webContents.once('did-finish-load', () =>
         setTimeout(async () => {
+          if (process.env.CLAUDE_SWITCHER_SHOT_JS) {
+            await win.webContents.executeJavaScript(process.env.CLAUDE_SWITCHER_SHOT_JS).catch((e) => log(e));
+            await new Promise((r) => setTimeout(r, 600));
+          }
           const img = await win.webContents.capturePage();
           fs.writeFileSync(process.env.CLAUDE_SWITCHER_SCREENSHOT, img.toPNG());
           log('Capture de test écrite');
@@ -894,7 +969,7 @@ function start() {
       Menu.buildFromTemplate([
         { role: 'appMenu' },
         { role: 'editMenu' },
-        { label: 'Fenêtre', submenu: [{ role: 'minimize' }, { role: 'close' }] },
+        { label: t('Fenêtre'), submenu: [{ role: 'minimize' }, { role: 'close' }] },
       ]),
     );
   }
@@ -926,7 +1001,7 @@ function start() {
   function handleOpenArg(x) {
     const acc = resolveTarget(x);
     if (!acc) {
-      notify(APP_NAME, `Aucun compte ne correspond à « ${x} ».`);
+      notify(APP_NAME, t('Aucun compte ne correspond à « {x} ».', { x }));
       showWindow();
       return;
     }
@@ -972,9 +1047,9 @@ function start() {
   handle('account:restore', (id, name) => restoreAccount(id, name));
   handle('account:reveal', async (id) => {
     const acc = store.get(id);
-    if (!acc) throw new UserError('Compte introuvable.');
+    if (!acc) throw new UserError(t('Compte introuvable.'));
     const dir = profileDir(acc);
-    if (!platform.exists(dir)) throw new UserError("Le profil n'a pas encore été créé : ouvrez le compte une première fois.");
+    if (!platform.exists(dir)) throw new UserError(t("Le profil n'a pas encore été créé : ouvrez le compte une première fois."));
     const err = await shell.openPath(dir);
     if (err) throw new UserError(err);
     return true;
@@ -994,11 +1069,12 @@ function start() {
     return true;
   });
   handle('update:install', () => installUpdate());
+  handle('account:openLeastUsed', () => openLeastUsed());
   handle('selfupdate:check', () => checkSelfUpdate(true));
   handle('selfupdate:install', () => installSelfUpdate());
   handle('selfupdate:open', async () => {
     const u = updater && updater.state.releaseUrl;
-    if (!u || !u.startsWith('https://github.com/')) throw new UserError('Page de la version introuvable.');
+    if (!u || !u.startsWith('https://github.com/')) throw new UserError(t('Page de la version introuvable.'));
     await shell.openExternal(u);
     return true;
   });
@@ -1037,6 +1113,7 @@ function start() {
     }
     claudePath = await platform.findClaude(store.settings.claudePath);
     log(`Démarrage ${app.getVersion()} — Claude : ${claudePath || 'introuvable'} — données : ${DATA_ROOT}`);
+    currentLang = resolveLang(store.settings.language);
     try {
       createUpdater();
     } catch (e) {
@@ -1069,5 +1146,11 @@ function start() {
     // Mises à jour de l'outil : 15 s après le démarrage, puis toutes les 6 heures.
     setTimeout(() => checkSelfUpdate(false).catch((e) => log(e)), Number(process.env.CLAUDE_SWITCHER_UPDATE_TEST_DELAY) || 15000);
     setInterval(() => checkSelfUpdate(false).catch((e) => log(e)), 6 * 3600 * 1000);
+    // Alertes de limite : relecture des mesures de Claude chaque minute.
+    checkUsageAlerts();
+    setInterval(() => {
+      checkUsageAlerts();
+      pushState();
+    }, 60000);
   });
 }

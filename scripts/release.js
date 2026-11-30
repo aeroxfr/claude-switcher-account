@@ -76,6 +76,20 @@ if (!flag('--skip-build')) {
   run(['--win', 'nsis', 'portable', '--x64']);
 }
 
+/** Notes de version tirées des commits depuis le tag précédent (titres seulement). */
+function autoNotes() {
+  try {
+    const git = (a) => execFileSync('git', a, { cwd: ROOT, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
+    const tags = git(['tag', '--list', 'v*', '--sort=-v:refname']).split('\n').filter((x) => x && x !== `v${version}`);
+    const range = tags.length ? `${tags[0]}..HEAD` : 'HEAD';
+    const lines = git(['log', range, '--no-merges', '--pretty=format:%s']).split('\n').filter(Boolean);
+    if (!lines.length) return '';
+    return `## ${tags.length ? `Changes since ${tags[0]}` : 'Changes'}\n\n${lines.map((l) => `- ${l}`).join('\n')}`;
+  } catch {
+    return '';
+  }
+}
+
 const files = [];
 const add = (name, platform, arch, kind) => {
   const p = path.join(DIST, name);
@@ -93,7 +107,7 @@ const manifest = {
   app: 'claude-switcher',
   version,
   date: new Date().toISOString(),
-  notes: opt('--notes') || process.env.RELEASE_NOTES || `Claude Switcher ${version}`,
+  notes: opt('--notes') || process.env.RELEASE_NOTES || autoNotes() || `Claude Switcher ${version}`,
   files,
 };
 const manifestBuf = Buffer.from(JSON.stringify(manifest, null, 2));

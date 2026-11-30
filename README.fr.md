@@ -60,24 +60,29 @@ Claude Switcher se trouve dans la barre de menus (macOS) ou dans la zone de noti
 ## Utilisation
 
 1. **Compte principal** : votre configuration actuelle de Claude apparaît automatiquement
-   comme compte principal. Menu **⋯ › Modifier…** pour lui donner un nom et une adresse
-   e-mail.
-2. **Ajouter un compte** : cliquez sur **Ajouter un compte**, puis indiquez un nom et une
+   comme compte principal. Menu **⋯ › Modifier…** pour lui donner un nom, une adresse
+   e-mail et son abonnement. L'interface existe en français et en anglais (**Réglages ›
+   Langue**, automatique par défaut).
+2. **Ajouter un compte** : cliquez sur **+** (Ajouter un compte), puis indiquez un nom et une
    adresse e-mail (servant seulement à l'affichage). Une fenêtre Claude vierge s'ouvre.
    Connectez-vous normalement ; vous ne le ferez qu'une fois.
 3. **Basculer** : bouton **Basculer / Ouvrir** sur un compte, double-clic, ou touches
-   **1 à 9** dans la fenêtre.
+   **1 à 9** dans la fenêtre. **Moins utilisé** (ou **L**) ouvre le compte le plus loin de
+   ses limites.
 4. **Raccourcis globaux** (désactivés par défaut) : à activer dans les **Réglages**.
    **⌃⌥⌘1…9** sur macOS, **Ctrl+Alt+Maj+1…9** sur Windows ; **0** affiche la fenêtre.
    Seules des combinaisons qui ne tapent jamais de caractère sont proposées : sous Windows,
    Ctrl+Alt équivaut à AltGr, et réserver Ctrl+Alt+chiffre bloquerait `@ # { [ | \ ^ ~`
    sur un clavier AZERTY.
-5. **Utilisation et abonnement** : chaque carte affiche l'utilisation de la **session de
+5. **Utilisation et abonnement** : chaque ligne affiche l'utilisation de la **session de
    5 h** et de la **semaine**, telle que Claude Desktop l'enregistre lui-même dans le profil
-   (`plan-usage-history.json`). Claude la rafraîchit toutes les quelques minutes tant qu'il
-   est ouvert sur ce compte ; la carte indique quand elle a été mesurée. L'abonnement (Pro,
-   Max 5x, Max 20x, Team…) se choisit dans **⋯ › Modifier…** : Claude ne l'enregistre pas sur
-   le disque, et Claude Switcher n'utilise pas vos jetons de connexion pour le récupérer.
+   (`plan-usage-history.json`), rafraîchie toutes les quelques minutes tant que Claude est
+   ouvert sur ce compte. Survolez une jauge pour voir l'heure de la mesure et l'**heure
+   estimée de remise à zéro** (Claude ne l'enregistre pas : elle est déduite de
+   l'historique). Les mêmes jauges figurent dans le menu de l'icône, et les **alertes de
+   limite** vous préviennent à 80 % et 95 %. L'abonnement (Pro, Max 5x, Max 20x, Team…) se
+   choisit dans **⋯ › Modifier…** : Claude ne l'enregistre pas sur le disque, et Claude
+   Switcher n'utilise pas vos jetons de connexion pour le récupérer.
 6. **Compte par défaut** : **⋯ › Définir par défaut** (étoile). Le menu de l'icône peut
    l'ouvrir, de même que le démarrage si vous activez l'option.
 7. **Sauvegardes** : **⋯ › Sauvegardes…**, compte fermé. Les caches et les gros fichiers
@@ -142,7 +147,7 @@ Ce que fait Claude Switcher :
    confirmation explicite.
 3. Avant d'ouvrir un compte, il attend la fin d'une mise à jour de Claude en cours
    d'installation (jusqu'à 3 minutes).
-4. Quand une mise à jour de Claude est prête, un bandeau propose **Installer maintenant**.
+4. Quand une mise à jour de Claude est prête, un bandeau propose **Installer**.
    Claude Switcher ferme proprement les comptes ouverts, laisse l'installateur de Claude
    travailler, puis rouvre votre compte.
 5. Sous Windows, il n'enregistre jamais de chemin versionné. Il lance le paquet MSIX par
@@ -157,7 +162,7 @@ Cette partie concerne Claude Switcher lui-même, pas Claude Desktop.
 
 - Il consulte la dernière Release GitHub de ce dépôt 15 s après son démarrage, puis toutes
   les 6 heures. Vous pouvez désactiver cette vérification, ou la lancer à la main dans
-  **Réglages › Rechercher maintenant**.
+  **Réglages › Rechercher**.
 - La nouvelle version est téléchargée et vérifiée, puis un bandeau propose
   **Redémarrer**. Seul Claude Switcher redémarre ; Claude reste ouvert.
 - **macOS** : il télécharge le `.zip` de votre processeur, l'extrait, et contrôle
@@ -222,7 +227,8 @@ manifeste et publie la Release.
    alors créé pour vous.
 
 Le workflow refuse un tag qui ne correspond pas à `package.json`, et une version qui n'est
-pas plus récente que la dernière Release.
+pas plus récente que la dernière Release. Les notes de version sont générées à partir des
+titres de commits depuis le tag précédent (ou reprises du champ `notes` du workflow).
 
 ### Publier depuis un Mac (alternative)
 
@@ -238,7 +244,7 @@ Read and write**. Options : `--dry-run` prépare et signe tout sans publier, `--
 une Release en brouillon, et `--skip-build` réutilise `dist/`.
 
 Les installations récupèrent la nouvelle version dans les 6 heures, ou tout de suite avec
-**Rechercher maintenant**.
+**Rechercher**.
 
 ## Sécurité et confidentialité
 
@@ -258,7 +264,7 @@ Les installations récupèrent la nouvelle version dans les 6 heures, ou tout de
 ## Limites
 
 - **Plusieurs comptes ouverts en même temps** : Claude ne peut installer ses mises à jour
-  qu'une fois tous les comptes fermés. Utilisez **Installer maintenant** quand une mise à
+  qu'une fois tous les comptes fermés. Utilisez **Installer** quand une mise à
   jour de Claude est prête.
 - **Partagé entre les comptes** : `~/.claude` (réglages, mémoire et skills de Claude Code),
   les journaux de Claude, et la clé de chiffrement « Claude Safe Storage ».
@@ -277,7 +283,7 @@ Les installations récupèrent la nouvelle version dans les 6 heures, ou tout de
 
 ## Windows : où est installé Claude ?
 
-Inutile de le chercher : **Réglages › Détection automatique** le trouve. Les versions
+Inutile de le chercher : **Réglages › Détecter** le trouve. Les versions
 récentes de Claude Desktop s'installent en **paquet MSIX** dans
 `C:\Program Files\WindowsApps\…`, un dossier protégé qu'on ne peut pas parcourir. Pour
 vérifier à la main, dans PowerShell :
@@ -324,6 +330,7 @@ npm test
   sur 127.0.0.1. Lancez ensuite l'application avec
   `CLAUDE_SWITCHER_UPDATE_TEST_API=http://127.0.0.1:8790` et
   `CLAUDE_SWITCHER_UPDATE_TEST_REPO=test/claude-switcher`. La signature reste exigée.
+- `node dev/seed-preview.js <dossier>` puis `dev/shot.sh <dossier> sortie.png` capturent la fenêtre avec des comptes de démonstration.
 - `npm run icons` régénère les icônes.
 
 ```
@@ -334,6 +341,8 @@ src/updates.js       garde-fous des mises à jour de Claude Desktop (lecture seu
 src/updater.js       mise à jour de Claude Switcher depuis les Releases GitHub
 src/update-core.js   vérification du manifeste et de la signature (fonctions pures)
 src/update-key.js    clé publique Ed25519 des mises à jour
+src/usage.js         utilisation, estimation des remises à zéro, moins utilisé, alertes
+src/renderer/i18n.js textes français / anglais
 src/profiles.js      dossiers de profil, état de connexion, sauvegarde / restauration, corbeille
 src/store.js         accounts.json (métadonnées seulement), écriture atomique + .bak
 src/preload.js       pont sécurisé (contextIsolation, sandbox)

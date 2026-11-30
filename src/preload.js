@@ -6,6 +6,7 @@ const call = (channel, ...args) => ipcRenderer.invoke(channel, ...args);
 contextBridge.exposeInMainWorld('api', {
   getState: () => call('state:get'),
   openAccount: (id) => call('account:open', id),
+  openLeastUsed: () => call('account:openLeastUsed'),
   addAccount: (input) => call('account:add', input),
   updateAccount: (id, patch) => call('account:update', id, patch),
   removeAccount: (id) => call('account:remove', id),

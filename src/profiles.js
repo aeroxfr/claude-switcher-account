@@ -11,6 +11,7 @@ const fs = require('node:fs');
 const fsp = require('node:fs/promises');
 const path = require('node:path');
 const { pathToFileURL } = require('node:url');
+const { summarize } = require('./usage');
 
 let sqlite = null;
 try {
@@ -171,27 +172,14 @@ function readSessionExpiry(dir) {
  * lui-même dans le profil (plan-usage-history.json, toutes les ~4-5 min tant que
  * Claude est ouvert sur ce compte). Pourcentages 0–100. null si aucune mesure.
  */
-function readUsage(dir) {
+function readUsage(dir, now = Date.now()) {
   let d;
   try {
     d = JSON.parse(fs.readFileSync(path.join(dir, 'plan-usage-history.json'), 'utf8'));
   } catch {
     return null;
   }
-  const samples = Array.isArray(d && d.samples) ? d.samples : [];
-  let last = null;
-  for (const s of samples) {
-    if (s && Number.isFinite(s.t) && s.u && typeof s.u === 'object' && (!last || s.t > last.t)) last = s;
-  }
-  if (!last) return null;
-  const pct = (v) => (Number.isFinite(v) ? Math.max(0, Math.min(100, Math.round(v))) : null);
-  return {
-    at: last.t,
-    fiveHour: pct(last.u.fh),
-    weekly: pct(last.u.sd),
-    weeklyOpus: pct(last.u.so),
-    weeklySonnet: pct(last.u.sn),
-  };
+  return summarize(d && d.samples, now);
 }
 
 /** État d'un profil, pour l'affichage. Ne renvoie aucune donnée sensible. */

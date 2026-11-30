@@ -34,6 +34,8 @@ function defaultSettings() {
     openDefaultOnLaunch: false,
     hideAfterOpen: true,
     autoUpdate: true,
+    usageAlerts: true,
+    language: 'auto',
   };
 }
 
@@ -94,6 +96,8 @@ function normalize(raw, platform = process.platform) {
     openDefaultOnLaunch: !!s.openDefaultOnLaunch,
     hideAfterOpen: s.hideAfterOpen !== false,
     autoUpdate: s.autoUpdate !== false,
+    usageAlerts: s.usageAlerts !== false,
+    language: ['auto', 'fr', 'en'].includes(s.language) ? s.language : 'auto',
   };
   const defaultId = accounts.some((a) => a.id === data.defaultId) ? data.defaultId : 'principal';
   return { version: 1, settingsVersion: SETTINGS_VERSION, defaultId, accounts, settings };

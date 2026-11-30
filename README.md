@@ -55,32 +55,32 @@ Claude Switcher lives in the menu bar (macOS) or the notification area (Windows)
 
 ## Usage
 
-The interface is in French; button names are given below in French with a translation.
+The interface is available in English and French (**Réglages › Langue** / **Settings › Language**; automatic by default). Button names below are the English ones.
 
 1. **Main account**: your current Claude setup appears automatically as the main account.
-   Use **⋯ › Modifier…** (Edit) to give it a name and an email address.
-2. **Add an account**: click **Ajouter un compte** (Add account), then enter a name and an email address (used
+   Use **⋯ › Edit…** to give it a name, an email address and its plan.
+2. **Add an account**: click **+** (Add account), then enter a name and an email address (used
    only for display). A blank Claude window opens. Sign in the normal way; you only do
    this once.
-3. **Switch**: click **Basculer / Ouvrir** (Switch / Open) on an account, double-click it, or press **1–9** in
-   the window.
-4. **Global shortcuts** (off by default): turn them on in **Réglages** (Settings).
+3. **Switch**: click **Switch / Open** on an account, double-click it, or press **1–9** in
+   the window. **Least used** (or **L**) opens the account furthest from its limits.
+4. **Global shortcuts** (off by default): turn them on in **Settings**.
    **⌃⌥⌘1…9** on macOS, **Ctrl+Alt+Shift+1…9** on Windows; **0** shows the window.
    Only combinations that never type a character are offered: on Windows, Ctrl+Alt is
    AltGr, and reserving Ctrl+Alt+digit would block `@ # { [ | \ ^ ~` on AZERTY keyboards.
-5. **Usage and plan**: each card shows the current **5-hour** and **weekly** usage, as
-   recorded by Claude Desktop itself in the profile (`plan-usage-history.json`). Claude
-   refreshes this every few minutes while it runs on that account; the card says when it
-   was measured. The subscription (Pro, Max 5x, Max 20x, Team…) is set in **⋯ › Modifier…**:
-   Claude does not store it on disk, and Claude Switcher will not use your session tokens
-   to fetch it.
-6. **Default account**: **⋯ › Définir par défaut** (Set as default, star). The tray menu can open it, and so can
+5. **Usage and plan**: each row shows the **5-hour** and **weekly** usage, as recorded by
+   Claude Desktop itself in the profile (`plan-usage-history.json`), refreshed every few
+   minutes while Claude runs on that account. Hover a gauge to see when it was measured and
+   the **estimated reset time** (Claude does not store it, so it is inferred from the
+   history). The same gauges appear in the tray menu, and **limit alerts** notify you at 80%
+   and 95%. The plan (Pro, Max 5x, Max 20x, Team…) is set in **⋯ › Edit…**: Claude does not
+   store it on disk, and Claude Switcher will not use your session tokens to fetch it.
+6. **Default account**: **⋯ › Set as default** (star). The tray menu can open it, and so can
    startup if you turn that option on.
-7. **Backups**: **⋯ › Sauvegardes…** (Backups) while the account is closed. Caches and large files that
+7. **Backups**: **⋯ › Backups…** while the account is closed. Caches and large files that
    can be downloaded again are skipped.
-8. **Direct launch**: **⋯ › Raccourci sur le Bureau** (desktop shortcut, Windows) or
-   **Copier la commande de lancement** (copy launch command, macOS; for Raycast, Alfred,
-   Automator…):
+8. **Direct launch**: **⋯ › Desktop shortcut** (Windows) or **Copy launch command** (macOS;
+   for Raycast, Alfred, Automator…):
 
    ```bash
    open -n -a "Claude Switcher" --args --open=default
@@ -134,7 +134,7 @@ What Claude Switcher does about it:
    confirmation.
 3. Before opening an account, it waits for a Claude update that is being installed to
    finish (up to 3 minutes).
-4. When a Claude update is ready, a banner offers **Installer maintenant** (Install now). Claude Switcher closes
+4. When a Claude update is ready, a banner offers **Install**. Claude Switcher closes
    the open accounts cleanly, lets Claude's installer run, then reopens your account.
 5. On Windows it never stores a versioned path. It launches the MSIX package by its
    identifier, or uses the stable launcher of the classic installer. If both installers
@@ -147,16 +147,15 @@ What Claude Switcher does about it:
 This section is about Claude Switcher itself, not Claude Desktop.
 
 - It checks this repository's latest GitHub Release 15 s after startup, then every 6
-  hours. You can turn this off, or check manually in **Réglages › Rechercher maintenant**
-  (Settings › Check now).
-- The new version is downloaded and verified, then a banner offers **Redémarrer** (Restart). Only
+  hours. You can turn this off, or check manually in **Settings › Check**.
+- The new version is downloaded and verified, then a banner offers **Restart**. Only
   Claude Switcher restarts; Claude stays open.
 - **macOS**: it downloads the `.zip` for your architecture, extracts it, and checks the
   bundle's identifier, version and signature. After the app quits, a small script swaps
   the app bundle and relaunches it. If the swap fails, the previous version is put back.
 - **Windows** (installed version): it runs the installer silently
   (`--updated /S --force-run`), which relaunches the app. The portable version shows a
-  **Télécharger** (Download) button instead.
+  **Download** button instead.
 
 The packages are not signed with an Apple or Microsoft certificate, so every release
 carries `latest.json` (file sizes and SHA-512 hashes) signed with **Ed25519**
@@ -209,7 +208,8 @@ and publishes the Release.
    created for you.
 
 The workflow refuses a tag that does not match `package.json`, and a version that is not
-newer than the latest Release.
+newer than the latest Release. Release notes are generated from the commit titles since
+the previous tag (or taken from the workflow's `notes` field).
 
 ### Release from a Mac (alternative)
 
@@ -224,8 +224,7 @@ The token must be a fine-grained token limited to this repository, with **Conten
 and write**. Options: `--dry-run` prepares and signs everything without publishing,
 `--draft` creates a draft Release, and `--skip-build` reuses `dist/`.
 
-Installs pick up the new version within 6 hours, or straight away with **Rechercher
-maintenant** (Check now).
+Installs pick up the new version within 6 hours, or straight away with **Check**.
 
 ## Security and privacy
 
@@ -233,7 +232,7 @@ maintenant** (Check now).
   names, display emails, colors, order and settings.
 - Sessions stay inside each profile, encrypted by Claude itself (macOS Keychain or
   Windows DPAPI).
-- To show the sign-in status ("Connecté", "Session : N j restants"), the app reads **only the expiry date** of the session
+- To show the sign-in status ("Signed in", "Session: N d left"), the app reads **only the expiry date** of the session
   cookie, from the `expires_utc` column with the database opened read-only. It never reads
   the cookie's value.
 - The window runs with `contextIsolation`, `sandbox` and a strict Content Security Policy.
@@ -244,7 +243,7 @@ maintenant** (Check now).
 ## Limitations
 
 - **Several accounts open at once**: Claude can only install its updates once every
-  account is closed. Use **Installer maintenant** (Install now) when a Claude update is ready.
+  account is closed. Use **Install** when a Claude update is ready.
 - **Shared between accounts**: `~/.claude` (Claude Code settings, memory and skills),
   Claude's logs, and the "Claude Safe Storage" encryption key.
 - **Claude in Chrome**: Claude disables local pairing in a relocated profile, so the
@@ -260,8 +259,7 @@ maintenant** (Check now).
 
 ## Windows: where is Claude installed?
 
-You don't need to look for it: **Réglages › Détection automatique** (Settings › Auto-detect)
-finds it. Recent versions of
+You don't need to look for it: **Settings › Detect** finds it. Recent versions of
 Claude Desktop install as an **MSIX package** under `C:\Program Files\WindowsApps\…`, a
 protected folder you cannot browse. To check by hand, in PowerShell:
 
@@ -306,6 +304,7 @@ npm test
   127.0.0.1. Start the app with `CLAUDE_SWITCHER_UPDATE_TEST_API=http://127.0.0.1:8790`
   and `CLAUDE_SWITCHER_UPDATE_TEST_REPO=test/claude-switcher`. The signature is still
   required.
+- `node dev/seed-preview.js <folder>` then `dev/shot.sh <folder> out.png` capture the window with demo accounts.
 - `npm run icons` regenerates the icons.
 
 ```
@@ -316,6 +315,8 @@ src/updates.js       Claude Desktop update safeguards (read-only)
 src/updater.js       Claude Switcher self-update from GitHub Releases
 src/update-core.js   manifest and signature checks (pure functions)
 src/update-key.js    Ed25519 public key for updates
+src/usage.js         usage summary, reset estimates, least used, alerts
+src/renderer/i18n.js French / English strings
 src/profiles.js      profile folders, sign-in status, backup / restore, trash
 src/store.js         accounts.json (metadata only), atomic writes + .bak
 src/preload.js       secure bridge (contextIsolation, sandbox)

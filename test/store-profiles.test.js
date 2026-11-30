@@ -178,6 +178,7 @@ test('utilisation : dernière mesure enregistrée par Claude', () => {
     path.join(dir, 'plan-usage-history.json'),
     JSON.stringify({ version: 2, samples: [{ t: 2, org: 'o', u: { fh: 99, sd: 14 } }, { t: 3, org: 'o', u: { fh: 0, sd: 14.6, so: 120, xu: 29.2 } }, { t: 1, org: 'o', u: { fh: 50 } }] }),
   );
-  assert.deepEqual(profiles.readUsage(dir), { at: 3, fiveHour: 0, weekly: 15, weeklyOpus: 100, weeklySonnet: null });
+  const u = profiles.readUsage(dir);
+  assert.deepEqual([u.at, u.fiveHour, u.weekly, u.weeklyOpus, u.weeklySonnet], [3, 0, 15, 100, null]);
   assert.equal(profiles.readUsage(path.join(dir, 'absent')), null);
 });
