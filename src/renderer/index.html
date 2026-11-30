@@ -12,18 +12,21 @@
   </head>
   <body>
     <header class="titlebar">
+      <button class="back-btn" id="btn-back" type="button"></button>
       <h1 id="title">Comptes</h1>
       <div class="titlebar-actions">
-        <button class="tool" id="btn-least" type="button"></button>
+        <button class="icon-btn" id="btn-least" type="button"></button>
         <button class="icon-btn" id="btn-settings" type="button"></button>
-        <button class="tool primary" id="btn-add" type="button"></button>
+        <button class="icon-btn primary" id="btn-add" type="button"></button>
       </div>
     </header>
 
-    <main>
+    <main id="list-view">
       <div id="banners"></div>
       <ul id="accounts" class="list"></ul>
     </main>
+
+    <main id="settings-view" class="settings-view"></main>
 
     <footer class="statusbar" id="statusbar"></footer>
 

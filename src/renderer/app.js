@@ -33,6 +33,7 @@
 
   const ICONS = {
     plus: '<path d="M12 5v14M5 12h14"/>',
+    back: '<path d="m15 18-6-6 6-6"/>',
     gear: '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.9l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.9-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.9.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.9 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.9l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.9.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.9-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.9V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1Z"/>',
     gaugeLow: '<path d="M12 14l3-3"/><path d="M3.3 17a9 9 0 1 1 17.4 0"/>',
     more: '<circle cx="12" cy="5" r="1.3"/><circle cx="12" cy="12" r="1.3"/><circle cx="12" cy="19" r="1.3"/>',
@@ -287,15 +288,17 @@
 
   function renderHeader() {
     document.documentElement.lang = state.lang;
-    $('#title').textContent = t('Comptes');
+    $('#title').textContent = view === 'settings' ? t('Réglages') : t('Comptes');
+    $('#btn-back').replaceChildren(icon('back'), h('span', { text: t('Comptes') }));
+    $('#btn-back').title = t('Retour aux comptes');
     const least = state.accounts.find((a) => a.id === state.leastUsedId);
     const btn = $('#btn-least');
-    btn.replaceChildren(icon('gaugeLow'), h('span', { class: 'tool-label', text: t('Moins utilisé') }));
+    btn.replaceChildren(icon('gaugeLow'));
     btn.disabled = !least;
     btn.title = least ? t('Ouvrir le compte le plus loin de ses limites : {name}', { name: least.name }) : t('Pas encore de mesure d’utilisation');
     $('#btn-settings').replaceChildren(icon('gear'));
     $('#btn-settings').title = t('Réglages');
-    $('#btn-add').replaceChildren(icon('plus'), h('span', { class: 'tool-label', text: t('Ajouter') }));
+    $('#btn-add').replaceChildren(icon('plus'));
     $('#btn-add').title = t('Ajouter un compte');
   }
 
@@ -312,7 +315,13 @@
   function render() {
     if (!state) return;
     document.body.classList.toggle('mac', isMac());
+    document.body.classList.toggle('view-settings', view === 'settings');
     renderHeader();
+    if (view === 'settings') {
+      // Pas de reconstruction pendant une confirmation ouverte depuis les réglages.
+      if (!modalStack.length) renderSettings();
+      return;
+    }
     renderBanners();
     $('#accounts').replaceChildren(...state.accounts.map(renderRow));
     renderStatus();
@@ -424,6 +433,7 @@
       close: () => {
         overlay.remove();
         modalStack = modalStack.filter((m) => m !== ctx);
+        if (document.activeElement && document.activeElement !== document.body) document.activeElement.blur();
       },
     };
     overlay.addEventListener('mousedown', (e) => {
@@ -696,8 +706,10 @@
     }
   }
 
-  function settingsDialog() {
-    openModal((m, ctx) => {
+  /** Panneau des réglages : occupe la fenêtre, enregistrement immédiat, retour par ‹ ou Échap. */
+  function renderSettings() {
+    {
+      const root = $('#settings-view');
       const s = state.settings;
       const su = state.selfUpdate || {};
       const save = (patch) => run(() => call(api.updateSettings, patch));
@@ -735,9 +747,7 @@
         if (r) suText.textContent = `${r.currentVersion} · ${selfUpdateText(r)}`;
       });
 
-      m.append(
-        h('h2', { id: 'dlg-title', text: t('Réglages') }),
-
+      root.replaceChildren(
         h('div', { class: 'section', text: t('Général') }),
         h(
           'div',
@@ -789,13 +799,13 @@
           'div',
           { class: 'group' },
           su.configured ? row(t('Automatiques'), t('Vérifiées par signature Ed25519 et SHA-512.'), sw('autoUpdate', { label: t('Mises à jour automatiques') })) : null,
-          row(
-            h('span', null, t('Version')),
-            null,
+          h(
+            'div',
+            { class: 'setting' },
+            h('div', { class: 'grow' }, t('Version'), suText),
             su.status === 'ready' ? h('button', { class: 'btn primary', onclick: () => run(() => call(api.installSelfUpdate)) }, t('Redémarrer')) : checkBtn,
           ),
         ),
-        h('p', { class: 'help', style: { marginTop: '6px' } }, suText),
 
         h('div', { class: 'section', text: t('Données') }),
         h(
@@ -812,9 +822,20 @@
             ),
           ),
         ),
-        h('div', { class: 'modal-actions' }, h('button', { class: 'btn primary', onclick: () => ctx.close() }, t('Terminé'))),
       );
-    });
+    }
+  }
+
+  let view = 'list';
+  function openSettings() {
+    closeMenu();
+    view = 'settings';
+    render();
+    $('#settings-view').scrollTop = 0;
+  }
+  function closeSettings() {
+    view = 'list';
+    render();
   }
 
   /* ---------------------------- clavier ---------------------------- */
@@ -824,10 +845,11 @@
       if (menuEl) return closeMenu();
       const top = modalStack[modalStack.length - 1];
       if (top) return top.close();
+      if (view === 'settings') return closeSettings();
       api.hideWindow();
       return undefined;
     }
-    if (modalStack.length || menuEl || !state) return undefined;
+    if (modalStack.length || menuEl || !state || view !== 'list') return undefined;
     if (e.metaKey || e.ctrlKey || e.altKey) return undefined;
     if (e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement) return undefined;
     if (/^[1-9]$/.test(e.key)) {
@@ -839,7 +861,7 @@
     } else if (e.key === 'l' || e.key === 'L') {
       openLeastUsed();
     } else if (e.key === ',') {
-      settingsDialog();
+      openSettings();
     }
     return undefined;
   });
@@ -847,7 +869,8 @@
   /* ----------------------------- départ ---------------------------- */
 
   $('#btn-add').addEventListener('click', () => accountForm(null));
-  $('#btn-settings').addEventListener('click', () => settingsDialog());
+  $('#btn-settings').addEventListener('click', () => openSettings());
+  $('#btn-back').addEventListener('click', () => closeSettings());
   $('#btn-least').addEventListener('click', () => openLeastUsed());
 
   api.onState((s) => {
@@ -866,6 +889,6 @@
   }, 60000);
 
   // Pour les aperçus et le débogage (outils de développement uniquement).
-  window.__cs = { settingsDialog, accountForm: () => accountForm(state.accounts[0]), showMenu: () => showMenu($('.row .icon-btn'), state.accounts[0]) };
+  window.__cs = { settingsDialog: openSettings, accountForm: () => accountForm(state.accounts[0]), showMenu: () => showMenu($('.row .icon-btn'), state.accounts[0]) };
   void fmtDate;
 })();

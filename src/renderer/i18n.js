@@ -7,6 +7,7 @@
 (function (root) {
   const EN = {
     'Se connecter': 'Sign in',
+    'Retour aux comptes': 'Back to accounts',
     Ajouter: 'Add',
     'Limites pas encore connues : elles s’affichent après une utilisation de ce compte dans Claude.': 'Limits not known yet: they appear once this account has been used in Claude.',
     'Réinitialisation vers {when}': 'Resets around {when}',

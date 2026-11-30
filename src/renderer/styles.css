@@ -80,32 +80,45 @@ button {
   outline-offset: 2px;
 }
 
-/* ---------- barre de titre ---------- */
+/* ---------- barre de titre ----------
+   macOS : titre centré entre les boutons de fenêtre et des icônes discrètes. */
 
 .titlebar {
+  position: relative;
   display: flex;
   align-items: center;
   gap: 8px;
-  height: 48px;
-  padding: 0 12px 0 16px;
+  height: 46px;
+  padding: 0 10px 0 14px;
   -webkit-app-region: drag;
 }
 
 body.mac .titlebar {
-  padding-left: 80px;
+  height: 52px;
+  padding-left: 84px;
 }
 
 h1 {
   flex: 1;
   margin: 0;
-  font-size: 14px;
+  font-size: 13.5px;
   font-weight: 650;
+  white-space: nowrap;
+}
+
+body.mac h1 {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
 }
 
 .titlebar-actions {
+  margin-left: auto;
   display: flex;
   align-items: center;
-  gap: 4px;
+  gap: 2px;
   -webkit-app-region: no-drag;
 }
 
@@ -115,60 +128,84 @@ h1 {
   width: 30px;
   height: 30px;
   border: 0;
-  border-radius: 8px;
+  border-radius: 7px;
   background: transparent;
   color: var(--muted);
 }
 
-.icon-btn:hover {
+.icon-btn:hover:not(:disabled) {
   background: var(--hover);
   color: var(--text);
 }
 
+.icon-btn:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
 .icon-btn.primary {
+  width: 28px;
+  height: 28px;
+  margin-left: 4px;
   background: var(--accent);
   color: var(--accent-text);
 }
 
 .icon-btn.primary:hover {
-  filter: brightness(1.08);
   background: var(--accent);
   color: var(--accent-text);
+  filter: brightness(1.08);
 }
 
-.tool {
-  white-space: nowrap;
-  display: inline-flex;
+.icon-btn.primary svg {
+  width: 15px;
+  height: 15px;
+  stroke-width: 2.2;
+}
+
+/* bouton retour (panneau Réglages) */
+.back-btn {
+  display: none;
   align-items: center;
-  gap: 6px;
-  height: 30px;
-  padding: 0 10px;
-  border: 1px solid var(--line);
-  border-radius: 8px;
-  background: var(--panel);
-  color: var(--text);
-  font-size: 12px;
+  gap: 2px;
+  height: 28px;
+  padding: 0 8px 0 4px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--accent);
+  font-size: 13px;
   font-weight: 550;
+  -webkit-app-region: no-drag;
 }
 
-.tool:hover {
+.back-btn:hover {
   background: var(--hover);
 }
 
-.tool.primary {
-  background: var(--accent);
-  border-color: var(--accent);
-  color: var(--accent-text);
+body.view-settings .back-btn {
+  display: inline-flex;
 }
 
-.tool.primary:hover {
-  filter: brightness(1.08);
-  background: var(--accent);
+body.view-settings .titlebar-actions,
+body.view-settings #list-view,
+body.view-settings .statusbar {
+  display: none;
 }
 
-.tool:disabled {
-  opacity: 0.45;
-  cursor: default;
+#settings-view {
+  display: none;
+}
+
+body.view-settings #settings-view {
+  display: block;
+  flex: 1;
+  overflow-y: auto;
+  padding: 0 16px 20px;
+}
+
+#settings-view .section:first-child {
+  margin-top: 4px;
 }
 
 /* ---------- liste des comptes ---------- */
