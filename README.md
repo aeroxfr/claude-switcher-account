@@ -33,16 +33,32 @@ Download the latest version from the
 
 ### macOS
 
+**Recommended: install from the Terminal.** Paste this into **Terminal** (Applications ›
+Utilities):
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/aeroxfr/claude-switcher-account/main/scripts/install-mac.sh | bash
+```
+
+It downloads the right version for your Mac (Apple silicon or Intel), installs it in
+**Applications** and opens it. Because the file is not downloaded by a browser, macOS
+does not block it. Run the same command again to reinstall or update.
+
+**Or install manually:**
+
 1. Download `Claude-Switcher-<version>-mac-arm64.dmg` for Apple silicon, or
    `Claude-Switcher-<version>-mac-x64.dmg` for an Intel Mac.
 2. Open the `.dmg` and drag **Claude Switcher** to **Applications**. Automatic updates only
    work from a folder you can write to, such as Applications.
-3. The app is not notarized. The first time, right-click it and choose **Open**, then
-   **Open** again. If macOS says the app "is damaged", run:
+3. The app is not notarized, so macOS blocks it the first time. Run:
 
    ```bash
    xattr -dr com.apple.quarantine "/Applications/Claude Switcher.app"
    ```
+
+   Or open the app once, close the warning, then go to **System Settings › Privacy &
+   Security** and click **Open Anyway**. (On macOS 15 Sequoia and later, right-click ›
+   **Open** no longer works.)
 
 ### Windows
 
