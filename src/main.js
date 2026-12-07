@@ -38,7 +38,8 @@ const usageLib = require('./usage');
 const i18n = require('./renderer/i18n');
 const UPDATE_PUBLIC_KEY = require('./update-key').PUBLIC_KEY;
 const PKG = require('../package.json');
-const { Store, COLORS, PLANS, prefixesFor } = require('./store');
+const { Store, COLORS, PLANS, prefixesFor, cleanEmoji } = require('./store');
+const transfer = require('./transfer');
 
 const PREFIXES = prefixesFor(process.platform);
 
@@ -190,6 +191,9 @@ function start() {
     }
   }
 
+  /** Nom affiché avec son emoji, s'il en a un. */
+  const label = (a) => (a.emoji ? `${a.emoji} ${a.name}` : a.name);
+
   function friendly(e) {
     if (e instanceof UserError) return e.message;
     log('Erreur', e);
@@ -261,6 +265,7 @@ function start() {
           sessionExpiresAt: st.sessionExpiresAt === undefined ? 'unknown' : st.sessionExpiresAt,
           sameAccountAs: dupes,
           plan: a.plan || '',
+          emoji: a.emoji || '',
           usage: st.usage,
         };
       }),
@@ -503,6 +508,14 @@ function start() {
     return s;
   }
 
+  function checkEmoji(v) {
+    const s = typeof v === 'string' ? v.trim() : '';
+    if (!s) return '';
+    const e = cleanEmoji(s);
+    if (!e) throw new UserError(t('Choisissez un seul emoji (ou laissez vide).'));
+    return e;
+  }
+
   function checkEmail(v) {
     const s = checkText(v, t("L'adresse e-mail"), 120, false);
     if (s && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(s)) throw new UserError(t("L'adresse e-mail ne semble pas valide."));
@@ -514,13 +527,15 @@ function start() {
     const email = checkEmail(input && input.email);
     const color = COLORS.includes(input && input.color) ? input.color : store.nextColor();
     const plan = PLANS.includes(input && input.plan) ? input.plan : '';
-    const acc = { id: `p-${crypto.randomBytes(4).toString('hex')}`, kind: 'profile', name, email, color, plan, createdAt: Date.now() };
+    const emoji = checkEmoji(input && input.emoji);
+    const acc = { id: `p-${crypto.randomBytes(4).toString('hex')}`, kind: 'profile', name, email, color, plan, emoji, createdAt: Date.now() };
     const dir = profileDir(acc);
     await profiles.ensureProfileDir(dir, acc);
     let mcpCopied = false;
     if (input.copyMcp) {
       try {
-        mcpCopied = await profiles.copyMcpConfig(platform.claudeDefaultUserData(), dir);
+        const r = await profiles.copySharedConfig(platform.claudeDefaultUserData(), dir, ['mcp', 'extensions'], DIRS.trash, acc.id);
+        mcpCopied = r.copied.length > 0;
       } catch (e) {
         log('Copie MCP impossible', e);
       }
@@ -546,6 +561,7 @@ function start() {
     if (patch && 'email' in patch) next.email = checkEmail(patch.email);
     if (patch && COLORS.includes(patch.color)) next.color = patch.color;
     if (patch && 'plan' in patch) next.plan = PLANS.includes(patch.plan) ? patch.plan : '';
+    if (patch && 'emoji' in patch) next.emoji = checkEmoji(patch.emoji);
     const updated = store.update(id, next);
     if (updated.kind !== 'principal') await profiles.writeMeta(profileDir(updated), updated);
     updateTray();
@@ -642,7 +658,7 @@ function start() {
 
   async function updateSettings(patch) {
     const next = {};
-    for (const k of ['closeOthersOnSwitch', 'shortcutsEnabled', 'launchAtLogin', 'openDefaultOnLaunch', 'hideAfterOpen', 'autoUpdate', 'usageAlerts']) {
+    for (const k of ['closeOthersOnSwitch', 'shortcutsEnabled', 'launchAtLogin', 'openDefaultOnLaunch', 'hideAfterOpen', 'autoUpdate', 'usageAlerts', 'resetAlerts', 'trayUsage']) {
       if (patch && k in patch) next[k] = !!patch[k];
     }
     if (patch && PREFIXES.includes(patch.shortcutPrefix)) next.shortcutPrefix = patch.shortcutPrefix;
@@ -700,6 +716,109 @@ function start() {
     return true;
   }
 
+  /* ------------------ configuration partagée ------------------------ */
+
+  /** Copie la config MCP / extensions d'un compte vers d'autres comptes fermés. */
+  function shareConfig(fromId, toIds, keys) {
+    return serialize(async () => {
+      const from = store.get(fromId);
+      if (!from) throw new UserError(t('Compte introuvable.'));
+      const groups = (Array.isArray(keys) ? keys : []).filter((k) => profiles.SHARED_CONFIG.some((g) => g.key === k));
+      if (!groups.length) throw new UserError(t('Choisissez au moins un élément à copier.'));
+      const targets = [...new Set(Array.isArray(toIds) ? toIds : [])].map((id) => store.get(id)).filter((a) => a && a.id !== from.id);
+      if (!targets.length) throw new UserError(t('Choisissez au moins un compte.'));
+      await refreshInstances(false);
+      const running = runningMap();
+      const open = targets.filter((a) => running.has(a.id));
+      if (open.length) {
+        throw new UserError(t('Fermez d’abord Claude sur : {list}.', { list: open.map((a) => `« ${a.name} »`).join(', ') }));
+      }
+      let copied = 0;
+      for (const a of targets) {
+        const r = await profiles.copySharedConfig(profileDir(from), profileDir(a), groups, DIRS.trash, a.id);
+        if (r.copied.length) copied++;
+        log(`Configuration ${groups.join('+')} copiée ${from.id} → ${a.id}`, r.copied);
+      }
+      return { copied };
+    });
+  }
+
+  /* --------------------- export / import des comptes ------------------ */
+
+  async function exportAccounts() {
+    const stampDay = new Date().toISOString().slice(0, 10);
+    const res = await dialog.showSaveDialog(win, {
+      title: t('Exporter la liste des comptes'),
+      defaultPath: path.join(app.getPath('documents'), `claude-switcher-comptes-${stampDay}.json`),
+      filters: [{ name: 'JSON', extensions: ['json'] }],
+    });
+    if (res.canceled || !res.filePath) return null;
+    const data = transfer.buildExport(store.data);
+    fs.writeFileSync(res.filePath, JSON.stringify(data, null, 2), { mode: 0o600 });
+    log(`Liste des comptes exportée (${data.accounts.length})`);
+    return { path: res.filePath, count: data.accounts.length };
+  }
+
+  let pendingImport = null;
+  async function importPreview() {
+    const res = await dialog.showOpenDialog(win, {
+      title: t('Importer une liste de comptes'),
+      defaultPath: app.getPath('documents'),
+      properties: ['openFile'],
+      filters: [{ name: 'JSON', extensions: ['json'] }],
+    });
+    if (res.canceled || !res.filePaths[0]) return null;
+    let plan;
+    try {
+      const st = fs.statSync(res.filePaths[0]);
+      if (st.size > 1024 * 1024) throw new Error('too big');
+      plan = transfer.planImport(store.accounts, JSON.parse(fs.readFileSync(res.filePaths[0], 'utf8')));
+    } catch {
+      throw new UserError(t('Ce fichier n’est pas un export de Claude Switcher.'));
+    }
+    pendingImport = plan;
+    return {
+      add: plan.add.map((a) => a.name),
+      skipped: plan.skipped,
+      principal: plan.principal ? plan.principal.name : null,
+      hasSettings: !!plan.settings,
+    };
+  }
+
+  async function importApply(opts) {
+    const plan = pendingImport;
+    pendingImport = null;
+    if (!plan) throw new UserError(t('Choisissez d’abord un fichier à importer.'));
+    if (plan.principal) {
+      const p = plan.principal;
+      store.update('principal', { name: p.name, email: p.email, plan: p.plan, emoji: p.emoji, ...(p.color ? { color: p.color } : {}) });
+    }
+    for (const a of plan.add) {
+      const acc = {
+        id: `p-${crypto.randomBytes(4).toString('hex')}`,
+        kind: 'profile',
+        name: a.name,
+        email: a.email,
+        color: a.color || store.nextColor(),
+        plan: a.plan,
+        emoji: a.emoji,
+        createdAt: Date.now(),
+      };
+      await profiles.ensureProfileDir(profileDir(acc), acc);
+      store.add(acc);
+    }
+    if (plan.defaultName) {
+      const d = store.accounts.find((a) => a.name === plan.defaultName);
+      if (d) store.setDefault(d.id);
+    }
+    if (opts.settings && plan.settings) await updateSettings(plan.settings);
+    log(`Import : ${plan.add.length} compte(s) ajouté(s)`);
+    registerShortcuts();
+    updateTray();
+    pushState();
+    return { added: plan.add.length };
+  }
+
   /* ---------------- utilisation : moins utilisé, alertes --------------- */
 
   function usageOf(acc) {
@@ -726,17 +845,30 @@ function start() {
       const now = { fh: usageLib.alertLevel(u && u.fiveHour), sd: usageLib.alertLevel(u && u.weekly) };
       alerted.set(a.id, now);
       if (!prev || !store.settings.usageAlerts) continue;
-      for (const [k, label] of [
+      for (const [k, what] of [
         ['fh', t('la session de 5 h')],
         ['sd', t('la limite hebdomadaire')],
       ]) {
         if (now[k] > prev[k]) {
           const value = k === 'fh' ? u.fiveHour : u.weekly;
-          notify(APP_NAME, t('« {name} » a atteint {value} % de {limit}.', { name: a.name, value, limit: label }));
+          notify(APP_NAME, t('« {name} » a atteint {value} % de {limit}.', { name: label(a), value, limit: what }));
         }
       }
     }
+    checkResets();
     updateTray();
+  }
+
+  // Heures de remise à zéro surveillées, par compte (limites atteintes à 80 % ou plus).
+  const resetWatch = new Map();
+  function checkResets(now = Date.now()) {
+    for (const a of store.accounts) {
+      const r = usageLib.watchResets(resetWatch.get(a.id), usageOf(a), now);
+      resetWatch.set(a.id, r.watch);
+      if (!store.settings.resetAlerts) continue;
+      if (r.fired.includes('sd')) notify(APP_NAME, t('« {name} » est de nouveau disponible : la limite hebdomadaire est réinitialisée.', { name: label(a) }));
+      else if (r.fired.includes('fh')) notify(APP_NAME, t('« {name} » est de nouveau disponible : nouvelle session de 5 h.', { name: label(a) }));
+    }
   }
 
   /* ------------- mises à jour de Claude Switcher (GitHub) ------------ */
@@ -836,7 +968,7 @@ function start() {
     };
     const lu = leastUsedAccount();
     const items = store.accounts.map((a, i) => ({
-      label: `${a.name}${a.id === store.defaultId ? '  ★' : ''}${!IS_MAC && gauge(a) ? `   ${gauge(a)}` : ''}`,
+      label: `${label(a)}${a.id === store.defaultId ? '  ★' : ''}${!IS_MAC && gauge(a) ? `   ${gauge(a)}` : ''}`,
       sublabel: IS_MAC ? gauge(a) || a.email || undefined : undefined,
       type: 'checkbox',
       checked: running.has(a.id),
@@ -877,7 +1009,16 @@ function start() {
     ]);
     tray.setContextMenu(menu);
     const n = running.size;
-    tray.setToolTip(n ? t('{app} — {n} compte(s) ouvert(s)', { app: APP_NAME, n }) : APP_NAME);
+    // Compte ouvert (le premier, s'il y en a plusieurs) et sa charge.
+    const cur = store.accounts.find((a) => running.has(a.id));
+    const curGauge = cur ? gauge(cur) : '';
+    tray.setToolTip(
+      n ? `${t('{app} — {n} compte(s) ouvert(s)', { app: APP_NAME, n })}${cur ? `\n${label(cur)}${curGauge ? ` · ${curGauge}` : ''}` : ''}` : APP_NAME,
+    );
+    if (IS_MAC) {
+      const l = cur && store.settings.trayUsage ? usageLib.load(usageOf(cur)) : null;
+      tray.setTitle(l === null ? '' : `${cur.emoji ? `${cur.emoji} ` : ''}${l} %`, { fontType: 'monospacedDigit' });
+    }
   }
 
   function createTray() {
@@ -1055,6 +1196,21 @@ function start() {
     return true;
   });
   handle('account:shortcut', (id) => createShortcut(id));
+  handle('account:history', (id, days) => {
+    const acc = store.get(id);
+    if (!acc) throw new UserError(t('Compte introuvable.'));
+    const h = profiles.readHistory(profileDir(acc), days === 7 ? 7 : 30);
+    return { ...h, stats: usageLib.historyStats(h.days) };
+  });
+  handle('account:configItems', (id) => {
+    const acc = store.get(id);
+    if (!acc) throw new UserError(t('Compte introuvable.'));
+    return profiles.sharedConfigItems(profileDir(acc));
+  });
+  handle('account:shareConfig', (fromId, toIds, keys) => shareConfig(fromId, toIds, keys));
+  handle('data:export', () => exportAccounts());
+  handle('data:importPreview', () => importPreview());
+  handle('data:importApply', (opts) => importApply(opts || {}));
   handle('settings:update', (patch) => updateSettings(patch));
   handle('settings:browseClaude', () => browseClaude());
   handle('settings:detectClaude', async () => {
