@@ -11,7 +11,7 @@ const fs = require('node:fs');
 const fsp = require('node:fs/promises');
 const path = require('node:path');
 const { pathToFileURL } = require('node:url');
-const { summarize } = require('./usage');
+const { summarize, dailyHistory } = require('./usage');
 
 let sqlite = null;
 try {
@@ -94,6 +94,7 @@ async function writeMeta(dir, account) {
     email: account.email || '',
     color: account.color,
     plan: account.plan || '',
+    emoji: account.emoji || '',
     createdAt: account.createdAt,
   };
   await writeJsonAtomic(path.join(dir, META_FILE), meta).catch(() => {});
@@ -120,6 +121,42 @@ async function copyMcpConfig(fromDir, toDir) {
   await fsp.copyFile(src, dst, fs.constants.COPYFILE_EXCL);
   if (process.platform !== 'win32') await fsp.chmod(dst, 0o600).catch(() => {});
   return true;
+}
+
+/**
+ * Configuration partageable entre profils : serveurs MCP et extensions de
+ * Claude Desktop. Aucun de ces éléments ne contient la session de connexion.
+ */
+const SHARED_CONFIG = [
+  { key: 'mcp', files: ['claude_desktop_config.json'] },
+  { key: 'extensions', files: ['Claude Extensions', 'Claude Extensions Settings', 'extensions-installations.json'] },
+];
+
+/** Éléments de configuration partageable présents dans un profil. */
+function sharedConfigItems(dir) {
+  return SHARED_CONFIG.filter((g) => g.files.some((f) => exists(path.join(dir, f)))).map((g) => g.key);
+}
+
+/**
+ * Copie la configuration partageable (groupes `keys`) d'un profil vers un autre
+ * profil FERMÉ. Ce qui est remplacé part d'abord dans la corbeille de l'outil.
+ */
+async function copySharedConfig(fromDir, toDir, keys, trashRoot, label) {
+  const copied = [];
+  const aside = path.join(trashRoot, `avant-partage-${label}-${stamp()}`);
+  await fsp.mkdir(toDir, { recursive: true, mode: 0o700 });
+  for (const g of SHARED_CONFIG.filter((x) => keys.includes(x.key))) {
+    for (const f of g.files) {
+      const src = path.join(fromDir, f);
+      if (!exists(src)) continue;
+      const dst = path.join(toDir, f);
+      if (exists(dst)) await moveAside(dst, path.join(aside, f));
+      await fsp.cp(src, dst, { recursive: true, preserveTimestamps: true, verbatimSymlinks: true });
+      if (process.platform !== 'win32') await fsp.chmod(dst, fs.statSync(dst).isDirectory() ? 0o700 : 0o600).catch(() => {});
+      copied.push(f);
+    }
+  }
+  return { copied, movedAsideTo: exists(aside) ? aside : null };
 }
 
 /* ------------------------------------------------------------------ */
@@ -180,6 +217,17 @@ function readUsage(dir, now = Date.now()) {
     return null;
   }
   return summarize(d && d.samples, now);
+}
+
+/** Historique jour par jour du profil (voir usage.dailyHistory). */
+function readHistory(dir, days = 30, now = Date.now()) {
+  let d;
+  try {
+    d = JSON.parse(fs.readFileSync(path.join(dir, 'plan-usage-history.json'), 'utf8'));
+  } catch {
+    d = null;
+  }
+  return dailyHistory(d && d.samples, now, days);
 }
 
 /** État d'un profil, pour l'affichage. Ne renvoie aucune donnée sensible. */
@@ -363,6 +411,10 @@ module.exports = {
   writeMeta,
   readMeta,
   copyMcpConfig,
+  SHARED_CONFIG,
+  sharedConfigItems,
+  copySharedConfig,
+  readHistory,
   chromeTimeToMs,
   readSessionExpiry,
   readProfileStatus,

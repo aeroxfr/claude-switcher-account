@@ -45,3 +45,30 @@ test('compte le moins utilisé et paliers d’alerte', () => {
   assert.equal(u.leastUsed([{ id: 'c', usage: null }]), null);
   assert.deepEqual([u.alertLevel(79), u.alertLevel(80), u.alertLevel(97), u.alertLevel(null)], [0, 80, 95, 0]);
 });
+
+test('historique jour par jour : pic 5 h et maximum hebdomadaire', () => {
+  const now = new Date(2026, 11, 7, 15, 0).getTime();
+  const today = new Date(2026, 11, 7, 9, 0).getTime();
+  const yday = new Date(2026, 11, 6, 22, 0).getTime();
+  const h = u.dailyHistory([s(yday, 40, 10), s(today, 20, 12), s(today + H, 70, 15), s(today + 2 * H, 30, 15)], now, 7);
+  assert.equal(h.days.length, 7);
+  assert.deepEqual(h.days[6], { day: new Date(2026, 11, 7).getTime(), fiveHour: 70, weekly: 15 });
+  assert.equal(h.days[5].fiveHour, 40);
+  assert.equal(h.days[0].fiveHour, null);
+  assert.equal(h.first, yday);
+  assert.deepEqual(u.historyStats(h.days), { activeDays: 2, avgPeak: 55, limitDays: 0 });
+});
+
+test('compte de nouveau disponible : alerte une fois l’heure de remise à zéro passée', () => {
+  const t0 = 1_000_000_000_000;
+  const usage = { at: t0, fiveHour: 85, weekly: 30, fiveHourResetAt: t0 + 2 * H, weeklyResetAt: t0 + 50 * H };
+  let r = u.watchResets(null, usage, t0);
+  assert.deepEqual(r, { watch: { fh: t0 + 2 * H, sd: null }, fired: [] });
+  r = u.watchResets(r.watch, { ...usage, fiveHourResetAt: null }, t0 + H);
+  assert.deepEqual(r.fired, []);
+  r = u.watchResets(r.watch, { ...usage, fiveHourResetAt: null }, t0 + 2 * H);
+  assert.deepEqual(r, { watch: { fh: null, sd: null }, fired: ['fh'] });
+  // Ancienne mesure (d'avant la période en cours) : pas de nouvelle surveillance.
+  const stale = { at: t0, fiveHour: 10, weekly: 90, fiveHourResetAt: null, weeklyResetAt: t0 + 9 * 24 * H };
+  assert.deepEqual(u.watchResets(null, stale, t0 + 8 * 24 * H).watch, { fh: null, sd: null });
+});

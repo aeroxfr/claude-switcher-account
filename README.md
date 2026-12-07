@@ -91,11 +91,26 @@ The interface is available in English and French (**Réglages › Langue** / **S
    history). The same gauges appear in the tray menu, and **limit alerts** notify you at 80%
    and 95%. The plan (Pro, Max 5x, Max 20x, Team…) is set in **⋯ › Edit…**: Claude does not
    store it on disk, and Claude Switcher will not use your session tokens to fetch it.
+   When an account that went over 80% resets (estimated time), a notification tells you it
+   is **available again**. On macOS, the open account's percentage is shown next to the
+   menu bar icon (can be turned off in Settings).
 6. **Default account**: **⋯ › Set as default** (star). The tray menu can open it, and so can
    startup if you turn that option on.
-7. **Backups**: **⋯ › Backups…** while the account is closed. Caches and large files that
+7. **Emoji**: **⋯ › Edit…** lets you add an emoji to an account. It replaces the initials
+   and appears in the tray menu and in notifications.
+8. **History**: **⋯ › Usage history…** shows, over 7 or 30 days, each day's 5-hour session
+   peak and weekly level, with active days and days spent at the limit. The data comes
+   from the history Claude keeps in the profile.
+9. **Share configuration**: **⋯ › Share configuration…** copies MCP servers
+   (`claude_desktop_config.json`) and Claude Desktop extensions from one account to other
+   closed accounts. Whatever is replaced goes to the Claude Switcher trash. No session is
+   copied. When you add an account, the same copy from the main account is offered.
+10. **Export / import the account list**: **Settings › Data › Account list**, to move to
+    another computer. The file holds names, emails, colors, emojis, plans and settings,
+    never a session: each imported account signs in once in Claude.
+11. **Backups**: **⋯ › Backups…** while the account is closed. Caches and large files that
    can be downloaded again are skipped.
-8. **Direct launch**: **⋯ › Desktop shortcut** (Windows) or **Copy launch command** (macOS;
+12. **Direct launch**: **⋯ › Desktop shortcut** (Windows) or **Copy launch command** (macOS;
    for Raycast, Alfred, Automator…):
 
    ```bash

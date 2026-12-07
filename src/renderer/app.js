@@ -46,6 +46,8 @@
     link: '<path d="M10 13a5 5 0 0 0 7.07 0l2.83-2.83a5 5 0 0 0-7.07-7.07L11.5 4.4"/><path d="M14 11a5 5 0 0 0-7.07 0L4.1 13.83a5 5 0 0 0 7.07 7.07l1.33-1.3"/>',
     trash: '<path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6"/>',
     restore: '<path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/>',
+    chart: '<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>',
+    share: '<rect x="8" y="8" width="13" height="13" rx="2"/><path d="M4 16V5a1 1 0 0 1 1-1h11"/>',
   };
 
   function icon(name, cls) {
@@ -194,7 +196,7 @@
       h(
         'div',
         { class: 'card-head' },
-        h('div', { class: 'avatar', style: { background: a.color }, 'aria-hidden': 'true' }, initials(a.name)),
+        h('div', { class: `avatar${a.emoji ? ' emoji' : ''}`, style: { background: a.color }, 'aria-hidden': 'true' }, a.emoji || initials(a.name)),
         h(
           'div',
           { class: 'who', title: a.lastOpenedAt ? t('Dernière ouverture {when}', { when: relTime(a.lastOpenedAt) }) : undefined },
@@ -398,6 +400,9 @@
       item(t('Monter'), 'up', () => run(() => call(api.moveAccount, a.id, -1)), { disabled: idx === 0 }),
       item(t('Descendre'), 'down', () => run(() => call(api.moveAccount, a.id, 1)), { disabled: idx === state.accounts.length - 1 }),
       h('hr'),
+      item(t('Historique d’utilisation…'), 'chart', () => historyDialog(a)),
+      item(t('Partager la configuration…'), 'share', () => shareConfigDialog(a), { disabled: state.accounts.length < 2 }),
+      h('hr'),
       item(t('Sauvegardes…'), 'archive', () => backupsDialog(a)),
       item(t('Ouvrir le dossier du profil'), 'folder', () => run(() => call(api.reveal, a.id))),
       item(isWin() ? t('Raccourci sur le Bureau') : t('Copier la commande de lancement'), 'link', () => shortcutFor(a)),
@@ -514,6 +519,7 @@
         h('option', { value: '' }, t('Non précisé')),
         state.plans.map((p) => h('option', { value: p, selected: editing && a.plan === p }, PLAN_LABELS[p] || p)),
       );
+      const emoji = h('input', { type: 'text', id: 'f-emoji', maxlength: 16, class: 'emoji-input', placeholder: '🙂', value: editing ? a.emoji : '', autocomplete: 'off' });
       const copyMcp = h('input', { type: 'checkbox', checked: true });
       const closeOthers = h('input', { type: 'checkbox', checked: isMac() });
       const err = h('p', { class: 'error', role: 'alert' });
@@ -528,7 +534,7 @@
               submit.disabled = true;
               try {
                 if (editing) {
-                  await call(api.updateAccount, a.id, { name: name.value, email: email.value, color, plan: plan.value });
+                  await call(api.updateAccount, a.id, { name: name.value, email: email.value, color, plan: plan.value, emoji: emoji.value });
                   ctx.close();
                 } else {
                   const r = await call(api.addAccount, {
@@ -536,6 +542,7 @@
                     email: email.value,
                     color,
                     plan: plan.value,
+                    emoji: emoji.value,
                     copyMcp: copyMcp.checked,
                     closeOthersForLogin: closeOthers.checked,
                   });
@@ -561,11 +568,27 @@
             h('div', { class: 'field' }, h('label', { for: 'f-email', text: t('E-mail') }), email),
             h('div', { class: 'field' }, h('label', { for: 'f-plan', text: t('Abonnement') }), plan),
           ),
-          h('div', { class: 'field' }, h('span', { class: 'label', text: t('Couleur') }), colorPicker(color, (c) => (color = c))),
+          h(
+            'div',
+            { class: 'two narrow-last' },
+            h('div', { class: 'field' }, h('span', { class: 'label', text: t('Couleur') }), colorPicker(color, (c) => (color = c))),
+            h(
+              'div',
+              { class: 'field' },
+              h('label', { for: 'f-emoji', text: t('Emoji') }),
+              emoji,
+              h('small', { class: 'help', text: isMac() ? t('Facultatif · ⌃⌘Espace') : t('Facultatif · Win+.') }),
+            ),
+          ),
           editing
             ? null
             : [
-                h('label', { class: 'check' }, copyMcp, h('span', null, t('Copier la configuration MCP du compte principal'), h('small', { text: t('Aucune session n’est copiée.') }))),
+                h(
+                  'label',
+                  { class: 'check' },
+                  copyMcp,
+                  h('span', null, t('Copier la configuration du compte principal'), h('small', { text: t('Serveurs MCP et extensions. Aucune session n’est copiée.') })),
+                ),
                 isMac()
                   ? h(
                       'label',
@@ -685,6 +708,250 @@
     });
   }
 
+  /* -------------------------- historique ---------------------------- */
+
+  const SVG_NS = 'http://www.w3.org/2000/svg';
+  function svgEl(tag, attrs) {
+    const el = document.createElementNS(SVG_NS, tag);
+    for (const [k, v] of Object.entries(attrs || {})) el.setAttribute(k, String(v));
+    return el;
+  }
+
+  /** Barres quotidiennes (une seule série, 0–100 %), avec info-bulle au survol. */
+  function dayBars(days, key, title, tooltip) {
+    const W = 440;
+    const H = 120;
+    const padL = 30;
+    const padB = 18;
+    const plotH = H - padB - 6;
+    const n = days.length;
+    const slot = (W - padL) / n;
+    const bw = Math.max(2, slot - 2);
+    const svg = svgEl('svg', { viewBox: `0 0 ${W} ${H}`, class: 'chart', role: 'img', 'aria-label': title });
+    for (const v of [0, 50, 100]) {
+      const y = 6 + plotH - (v / 100) * plotH;
+      svg.append(svgEl('line', { x1: padL, x2: W, y1: y, y2: y, class: v ? 'grid' : 'axis' }));
+      const tx = svgEl('text', { x: padL - 6, y: y + 3, class: 'tick', 'text-anchor': 'end' });
+      tx.textContent = `${v}`;
+      svg.append(tx);
+    }
+    const fmt = new Intl.DateTimeFormat(locale(), { day: 'numeric', month: 'short' });
+    days.forEach((d, i) => {
+      const x = padL + i * slot + 1;
+      const v = d[key];
+      const label = `${fmt.format(d.day)} · ${v === null ? t('pas de mesure') : `${v} %`}`;
+      if (v !== null && v > 0) {
+        const bh = Math.max(2, (v / 100) * plotH);
+        const y = 6 + plotH - bh;
+        const r = Math.min(4, bw / 2, bh);
+        // Barre ancrée en bas, coins arrondis en haut uniquement.
+        const path = `M${x},${6 + plotH} V${y + r} Q${x},${y} ${x + r},${y} H${x + bw - r} Q${x + bw},${y} ${x + bw},${y + r} V${6 + plotH} Z`;
+        svg.append(svgEl('path', { d: path, class: 'bar' }));
+      }
+      const hit = svgEl('rect', { x: x - 1, y: 0, width: slot, height: H - padB, class: 'hit' });
+      hit.addEventListener('mouseenter', (e) => tooltip.show(e, label));
+      hit.addEventListener('mousemove', (e) => tooltip.move(e));
+      hit.addEventListener('mouseleave', () => tooltip.hide());
+      svg.append(hit);
+      if (i === 0 || i === n - 1 || (n > 7 && i === Math.floor(n / 2))) {
+        const tx = svgEl('text', { x: x + bw / 2, y: H - 4, class: 'tick', 'text-anchor': i === 0 ? 'start' : i === n - 1 ? 'end' : 'middle' });
+        tx.textContent = fmt.format(d.day);
+        svg.append(tx);
+      }
+    });
+    return h('figure', { class: 'chart-fig' }, h('figcaption', { text: title }), svg);
+  }
+
+  function historyDialog(a) {
+    openModal((m, ctx) => {
+      let days = 30;
+      const body = h('div', { class: 'history' });
+      const tip = h('div', { class: 'chart-tip', role: 'tooltip' });
+      const tooltip = {
+        show: (e, text) => {
+          tip.textContent = text;
+          tip.classList.add('on');
+          tooltip.move(e);
+        },
+        move: (e) => {
+          const r = m.getBoundingClientRect();
+          tip.style.left = `${Math.min(e.clientX - r.left + 10, r.width - tip.offsetWidth - 8)}px`;
+          tip.style.top = `${e.clientY - r.top - 34}px`;
+        },
+        hide: () => tip.classList.remove('on'),
+      };
+      const seg = h('div', { class: 'seg', role: 'group', 'aria-label': t('Période') });
+      const tile = (value, label) => h('div', { class: 'tile' }, h('div', { class: 'tile-value', text: value }), h('div', { class: 'tile-label', text: label }));
+      const load = async () => {
+        seg.replaceChildren(
+          ...[7, 30].map((n) =>
+            h('button', { type: 'button', class: `btn${n === days ? ' on' : ''}`, 'aria-pressed': n === days ? 'true' : 'false', onclick: () => ((days = n), load()) }, t('{n} jours', { n })),
+          ),
+        );
+        let r;
+        try {
+          r = await call(api.history, a.id, days);
+        } catch (e) {
+          body.replaceChildren(h('p', { class: 'error', text: e.message }));
+          return;
+        }
+        if (!r.days.some((d) => d.fiveHour !== null || d.weekly !== null)) {
+          body.replaceChildren(h('p', { class: 'help', text: t('Aucune mesure sur cette période. Claude enregistre l’utilisation tant qu’il est ouvert sur ce compte.') }));
+          return;
+        }
+        const st = r.stats;
+        const fmt = new Intl.DateTimeFormat(locale(), { day: 'numeric', month: 'short' });
+        body.replaceChildren(
+          h(
+            'div',
+            { class: 'tiles' },
+            tile(`${st.activeDays}/${days}`, t('jours actifs')),
+            tile(st.avgPeak === null ? '—' : `${st.avgPeak} %`, t('pic moyen (5 h)')),
+            tile(`${st.limitDays}`, t('jours à la limite')),
+          ),
+          dayBars(r.days, 'fiveHour', t('Pic de la session de 5 h, par jour'), tooltip),
+          dayBars(r.days, 'weekly', t('Limite hebdomadaire, maximum du jour'), tooltip),
+          h(
+            'details',
+            { class: 'table-view' },
+            h('summary', { text: t('Voir le tableau') }),
+            h(
+              'table',
+              null,
+              h('thead', null, h('tr', null, h('th', { text: t('Jour') }), h('th', { text: t('Session (5 h)') }), h('th', { text: t('Semaine') }))),
+              h(
+                'tbody',
+                null,
+                [...r.days].reverse().map((d) =>
+                  h('tr', null, h('td', { text: fmt.format(d.day) }), h('td', { text: d.fiveHour === null ? '—' : `${d.fiveHour} %` }), h('td', { text: d.weekly === null ? '—' : `${d.weekly} %` })),
+                ),
+              ),
+            ),
+          ),
+          r.first ? h('p', { class: 'help', text: t('Mesures disponibles depuis le {date}, enregistrées par Claude.', { date: fmtDateTime(r.first) }) }) : null,
+        );
+      };
+      m.classList.add('wide');
+      m.append(
+        h('div', { class: 'dlg-head' }, h('h2', { id: 'dlg-title', text: t('Historique — {name}', { name: a.name }) }), seg),
+        body,
+        tip,
+        h('div', { class: 'modal-actions' }, h('button', { class: 'btn primary', onclick: () => ctx.close() }, t('Fermer'))),
+      );
+      load();
+      setTimeout(() => m.querySelector('.modal-actions .btn').focus());
+    });
+  }
+
+  /* ---------------------- configuration partagée -------------------- */
+
+  function shareConfigDialog(a) {
+    openModal(async (m, ctx) => {
+      const err = h('p', { class: 'error', role: 'alert' });
+      const what = h('div', { class: 'checks' });
+      const targets = h('div', { class: 'checks' });
+      const submit = h('button', { class: 'btn primary', disabled: true }, t('Copier'));
+      const labels = { mcp: [t('Serveurs MCP'), 'claude_desktop_config.json'], extensions: [t('Extensions'), t('extensions installées et leurs réglages (clés API saisies comprises)')] };
+      const others = state.accounts.filter((x) => x.id !== a.id);
+      const boxes = { what: [], to: [] };
+      const sync = () => (submit.disabled = !boxes.what.some((b) => b.el.checked) || !boxes.to.some((b) => b.el.checked));
+      targets.append(
+        ...others.map((x) => {
+          const el = h('input', { type: 'checkbox', checked: !x.running, disabled: x.running, onchange: sync });
+          boxes.to.push({ el, id: x.id });
+          return h('label', { class: 'check' }, el, h('span', null, x.emoji ? `${x.emoji} ${x.name}` : x.name, x.running ? h('small', { text: t('Ouvert : fermez-le pour pouvoir copier.') }) : null));
+        }),
+      );
+      m.append(
+        h('h2', { id: 'dlg-title', text: t('Partager la configuration de « {name} »', { name: a.name }) }),
+        h('p', { class: 'lead', text: t('Copie la configuration vers les comptes choisis. Ce qu’elle remplace part dans la corbeille de Claude Switcher. Aucune session n’est copiée.') }),
+        h('div', { class: 'label', text: t('À copier') }),
+        what,
+        h('div', { class: 'label', text: t('Vers') }),
+        targets,
+        err,
+        h('div', { class: 'modal-actions' }, h('button', { class: 'btn', onclick: () => ctx.close() }, t('Annuler')), submit),
+      );
+      let items = [];
+      try {
+        items = await call(api.configItems, a.id);
+      } catch (e) {
+        err.textContent = e.message;
+      }
+      if (!items.length) what.append(h('p', { class: 'help', text: t('Ce compte n’a encore ni serveur MCP ni extension.') }));
+      what.append(
+        ...items.map((k) => {
+          const el = h('input', { type: 'checkbox', checked: true, onchange: sync });
+          boxes.what.push({ el, key: k });
+          return h('label', { class: 'check' }, el, h('span', null, labels[k][0], h('small', { text: labels[k][1] })));
+        }),
+      );
+      sync();
+      submit.addEventListener('click', async () => {
+        err.textContent = '';
+        submit.disabled = true;
+        try {
+          const r = await call(
+            api.shareConfig,
+            a.id,
+            boxes.to.filter((b) => b.el.checked).map((b) => b.id),
+            boxes.what.filter((b) => b.el.checked).map((b) => b.key),
+          );
+          ctx.close();
+          toast(t('Configuration copiée vers {n} compte(s). Elle s’applique à leur prochaine ouverture.', { n: r.copied }));
+        } catch (e) {
+          err.textContent = e.message;
+          sync();
+        }
+      });
+    });
+  }
+
+  /* ------------------------ export / import ------------------------ */
+
+  async function exportAccounts() {
+    const r = await run(() => call(api.exportAccounts));
+    if (r) toast(t('{n} compte(s) exporté(s).', { n: r.count }));
+  }
+
+  async function importAccounts() {
+    const p = await run(() => call(api.importPreview));
+    if (!p) return;
+    if (!p.add.length && !p.principal && !p.hasSettings) {
+      toast(t('Rien à importer : ces comptes existent déjà.'));
+      return;
+    }
+    openModal((m, ctx) => {
+      const withSettings = h('input', { type: 'checkbox', checked: true });
+      const list = (title, names) => (names.length ? [h('div', { class: 'label', text: title }), h('ul', { class: 'names' }, names.map((n) => h('li', { text: n })))] : null);
+      m.append(
+        h('h2', { id: 'dlg-title', text: t('Importer des comptes') }),
+        h('p', { class: 'lead', text: t('Les comptes ajoutés sont vides : connectez-vous une fois sur chacun dans Claude.') }),
+        list(t('Ajoutés'), p.add),
+        p.principal ? list(t('Compte principal mis à jour'), [p.principal]) : null,
+        list(t('Déjà présents, ignorés'), p.skipped),
+        p.hasSettings ? h('label', { class: 'check' }, withSettings, h('span', null, t('Importer aussi les réglages'), h('small', { text: t('Sauf l’emplacement de Claude et le lancement à l’ouverture de session.') }))) : null,
+        h(
+          'div',
+          { class: 'modal-actions' },
+          h('button', { class: 'btn', onclick: () => ctx.close() }, t('Annuler')),
+          h(
+            'button',
+            {
+              class: 'btn primary',
+              onclick: async () => {
+                ctx.close();
+                const r = await run(() => call(api.importApply, { settings: withSettings.checked }));
+                if (r) toast(t('{n} compte(s) importé(s).', { n: r.added }));
+              },
+            },
+            t('Importer'),
+          ),
+        ),
+      );
+    });
+  }
+
   /* ---------------------------- réglages --------------------------- */
 
   function selfUpdateText(su) {
@@ -756,6 +1023,14 @@
           row(t('Un seul compte ouvert à la fois'), t('Recommandé : nécessaire aux mises à jour de Claude.'), sw('closeOthersOnSwitch', { confirmOff: true, label: t('Un seul compte ouvert à la fois') })),
           row(t('Masquer cette fenêtre après l’ouverture'), null, sw('hideAfterOpen', { label: t('Masquer cette fenêtre après l’ouverture') })),
           row(t('Alertes de limite'), t('Notification à 80 % et 95 % (session de 5 h et semaine).'), sw('usageAlerts', { label: t('Alertes de limite') })),
+          row(
+            t('Compte de nouveau disponible'),
+            t('Notification quand un compte qui a dépassé 80 % est réinitialisé (heure estimée).'),
+            sw('resetAlerts', { label: t('Compte de nouveau disponible') }),
+          ),
+          isMac()
+            ? row(t('Utilisation dans la barre de menus'), t('Pourcentage du compte ouvert à côté de l’icône.'), sw('trayUsage', { label: t('Utilisation dans la barre de menus') }))
+            : null,
         ),
 
         h('div', { class: 'section', text: t('Raccourcis clavier globaux') }),
@@ -819,6 +1094,16 @@
               { class: 'actions' },
               h('button', { class: 'btn', onclick: () => run(() => call(api.revealData, 'root')) }, t('Ouvrir')),
               h('button', { class: 'btn', onclick: () => run(() => call(api.revealData, 'trash')) }, t('Corbeille')),
+            ),
+          ),
+          row(
+            t('Liste des comptes'),
+            t('Pour un autre ordinateur : noms, e-mails, couleurs, abonnements et réglages. Aucune session.'),
+            h(
+              'div',
+              { class: 'actions' },
+              h('button', { class: 'btn', onclick: () => exportAccounts() }, t('Exporter…')),
+              h('button', { class: 'btn', onclick: () => importAccounts() }, t('Importer…')),
             ),
           ),
         ),

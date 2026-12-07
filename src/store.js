@@ -35,6 +35,10 @@ function defaultSettings() {
     hideAfterOpen: true,
     autoUpdate: true,
     usageAlerts: true,
+    // Notification quand un compte proche de sa limite est de nouveau disponible.
+    resetAlerts: true,
+    // macOS : pourcentage du compte ouvert à côté de l'icône de la barre de menus.
+    trayUsage: true,
     language: 'auto',
   };
 }
@@ -54,6 +58,15 @@ function principalAccount() {
 const str = (v, max) => (typeof v === 'string' ? v.trim().slice(0, max) : '');
 const isColor = (v) => typeof v === 'string' && /^#[0-9a-f]{6}$/i.test(v);
 
+/** Un seul emoji (graphème), ou chaîne vide. */
+function cleanEmoji(v) {
+  const s = typeof v === 'string' ? v.trim() : '';
+  if (!s || s.length > 16) return '';
+  const parts = [...new Intl.Segmenter(undefined, { granularity: 'grapheme' }).segment(s)];
+  if (parts.length !== 1) return '';
+  return /\p{Extended_Pictographic}|\p{Regional_Indicator}/u.test(s) ? s : '';
+}
+
 function cleanAccount(a, i) {
   if (!a || typeof a !== 'object') return null;
   const id = str(a.id, 40);
@@ -65,6 +78,7 @@ function cleanAccount(a, i) {
     email: str(a.email, 120),
     color: isColor(a.color) ? a.color : COLORS[i % COLORS.length],
     plan: PLANS.includes(a.plan) ? a.plan : '',
+    emoji: cleanEmoji(a.emoji),
     createdAt: Number.isFinite(a.createdAt) ? a.createdAt : Date.now(),
     lastOpenedAt: Number.isFinite(a.lastOpenedAt) ? a.lastOpenedAt : null,
   };
@@ -97,6 +111,8 @@ function normalize(raw, platform = process.platform) {
     hideAfterOpen: s.hideAfterOpen !== false,
     autoUpdate: s.autoUpdate !== false,
     usageAlerts: s.usageAlerts !== false,
+    resetAlerts: s.resetAlerts !== false,
+    trayUsage: s.trayUsage !== false,
     language: ['auto', 'fr', 'en'].includes(s.language) ? s.language : 'auto',
   };
   const defaultId = accounts.some((a) => a.id === data.defaultId) ? data.defaultId : 'principal';
@@ -254,4 +270,4 @@ class Store {
   }
 }
 
-module.exports = { Store, normalize, defaultSettings, COLORS, PLANS, prefixesFor };
+module.exports = { Store, normalize, defaultSettings, cleanEmoji, COLORS, PLANS, prefixesFor };

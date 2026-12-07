@@ -101,4 +101,68 @@ function alertLevel(v, levels = [80, 95]) {
   return lvl;
 }
 
-module.exports = { summarize, estimateFiveHourReset, estimateWeeklyReset, cleanSamples, load, leastUsed, alertLevel, FIVE_HOURS, WEEK };
+/**
+ * Historique jour par jour (fuseau local) sur les `days` derniers jours :
+ * pic de la session de 5 h et maximum hebdomadaire de chaque jour.
+ * Les jours sans mesure valent null.
+ */
+function dailyHistory(rawSamples, now = Date.now(), days = 30) {
+  const samples = cleanSamples(rawSamples);
+  const end = new Date(now);
+  end.setHours(0, 0, 0, 0);
+  const out = [];
+  for (let i = days - 1; i >= 0; i--) {
+    const d = new Date(end);
+    d.setDate(d.getDate() - i);
+    const next = new Date(d);
+    next.setDate(next.getDate() + 1);
+    out.push({ day: d.getTime(), next: next.getTime(), fiveHour: null, weekly: null });
+  }
+  for (const s of samples) {
+    const slot = out.find((o) => s.t >= o.day && s.t < o.next);
+    if (!slot) continue;
+    const fh = pct(s.u.fh);
+    const sd = pct(s.u.sd);
+    if (fh !== null) slot.fiveHour = Math.max(slot.fiveHour ?? 0, fh);
+    if (sd !== null) slot.weekly = Math.max(slot.weekly ?? 0, sd);
+  }
+  const first = samples.length ? samples[0].t : null;
+  return { first, days: out.map(({ day, fiveHour, weekly }) => ({ day, fiveHour, weekly })) };
+}
+
+/** Chiffres clés d'un historique : jours actifs, pic moyen, jours à la limite. */
+function historyStats(days, limit = 95) {
+  const active = days.filter((d) => d.fiveHour !== null && d.fiveHour > 0);
+  return {
+    activeDays: active.length,
+    avgPeak: active.length ? Math.round(active.reduce((n, d) => n + d.fiveHour, 0) / active.length) : null,
+    limitDays: active.filter((d) => d.fiveHour >= limit).length,
+  };
+}
+
+/**
+ * Surveillance des remises à zéro : quand une limite atteint `threshold` %,
+ * on retient son heure de remise à zéro estimée ; une fois cette heure passée,
+ * le compte est de nouveau disponible pour cette limite.
+ * @returns {{watch: {fh: number|null, sd: number|null}, fired: ('fh'|'sd')[]}}
+ */
+function watchResets(prev, usage, now = Date.now(), threshold = 80) {
+  const watch = { fh: (prev && prev.fh) || null, sd: (prev && prev.sd) || null };
+  const fired = [];
+  const measuredAt = (usage && usage.at) || 0;
+  for (const [k, v, at, period] of [
+    ['fh', usage && usage.fiveHour, usage && usage.fiveHourResetAt, FIVE_HOURS],
+    ['sd', usage && usage.weekly, usage && usage.weeklyResetAt, WEEK],
+  ]) {
+    if (watch[k] && now >= watch[k]) {
+      fired.push(k);
+      watch[k] = null;
+    }
+    // La mesure doit appartenir à la période qui se termine à `at` (sinon c'est
+    // une ancienne valeur, d'avant la remise à zéro précédente).
+    if (v !== null && v !== undefined && v >= threshold && at && at > now && measuredAt >= at - period) watch[k] = at;
+  }
+  return { watch, fired };
+}
+
+module.exports = { dailyHistory, historyStats, watchResets, summarize, estimateFiveHourReset, estimateWeeklyReset, cleanSamples, load, leastUsed, alertLevel, FIVE_HOURS, WEEK };

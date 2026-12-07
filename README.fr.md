@@ -98,11 +98,29 @@ Claude Switcher se trouve dans la barre de menus (macOS) ou dans la zone de noti
    limite** vous préviennent à 80 % et 95 %. L'abonnement (Pro, Max 5x, Max 20x, Team…) se
    choisit dans **⋯ › Modifier…** : Claude ne l'enregistre pas sur le disque, et Claude
    Switcher n'utilise pas vos jetons de connexion pour le récupérer.
+   Quand un compte qui avait dépassé 80 % est réinitialisé (heure estimée), une notification
+   indique qu'il est **de nouveau disponible**. Sur macOS, le pourcentage du compte ouvert
+   s'affiche à côté de l'icône de la barre de menus (désactivable dans les Réglages).
 6. **Compte par défaut** : **⋯ › Définir par défaut** (étoile). Le menu de l'icône peut
    l'ouvrir, de même que le démarrage si vous activez l'option.
-7. **Sauvegardes** : **⋯ › Sauvegardes…**, compte fermé. Les caches et les gros fichiers
+7. **Emoji** : **⋯ › Modifier…** permet d'ajouter un emoji au compte, affiché à la place des
+   initiales, dans le menu de l'icône et dans les notifications.
+8. **Historique** : **⋯ › Historique d'utilisation…** affiche, sur 7 ou 30 jours, le pic
+   de la session de 5 h et le niveau hebdomadaire de chaque jour, avec les jours actifs et
+   les jours passés à la limite. Les données viennent de l'historique que Claude garde dans
+   le profil.
+9. **Partager la configuration** : **⋯ › Partager la configuration…** copie les serveurs
+   MCP (`claude_desktop_config.json`) et les extensions de Claude Desktop d'un compte vers
+   d'autres comptes fermés. Ce qui est remplacé va dans la corbeille de Claude Switcher.
+   Aucune session n'est copiée. À la création d'un compte, la même copie depuis le compte
+   principal est proposée.
+10. **Exporter / importer la liste des comptes** : **Réglages › Données › Liste des
+    comptes**, pour passer sur un autre ordinateur. Le fichier contient les noms, e-mails,
+    couleurs, emojis, abonnements et réglages, jamais de session : chaque compte importé
+    se reconnecte une fois dans Claude.
+11. **Sauvegardes** : **⋯ › Sauvegardes…**, compte fermé. Les caches et les gros fichiers
    retéléchargeables sont exclus.
-8. **Lancement direct** : **⋯ › Raccourci sur le Bureau** (Windows) ou **Copier la commande
+12. **Lancement direct** : **⋯ › Raccourci sur le Bureau** (Windows) ou **Copier la commande
    de lancement** (macOS ; pour Raycast, Alfred, Automator…) :
 
    ```bash

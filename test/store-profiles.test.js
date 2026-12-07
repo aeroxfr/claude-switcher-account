@@ -182,3 +182,28 @@ test('utilisation : dernière mesure enregistrée par Claude', () => {
   assert.deepEqual([u.at, u.fiveHour, u.weekly, u.weeklyOpus, u.weeklySonnet], [3, 0, 15, 100, null]);
   assert.equal(profiles.readUsage(path.join(dir, 'absent')), null);
 });
+
+test('partage de configuration : MCP et extensions, l’ancien part à la corbeille, jamais la session', async () => {
+  const root = tmp();
+  const from = path.join(root, 'from');
+  const to = path.join(root, 'to');
+  const trash = path.join(root, 'trash');
+  fs.mkdirSync(path.join(from, 'Claude Extensions', 'ext1'), { recursive: true });
+  fs.writeFileSync(path.join(from, 'Claude Extensions', 'ext1', 'manifest.json'), '{}');
+  fs.writeFileSync(path.join(from, 'claude_desktop_config.json'), '{"mcpServers":{"a":{}}}');
+  fs.writeFileSync(path.join(from, 'Cookies'), 'session');
+  fs.mkdirSync(to);
+  fs.writeFileSync(path.join(to, 'claude_desktop_config.json'), '{"old":true}');
+  assert.deepEqual(profiles.sharedConfigItems(from), ['mcp', 'extensions']);
+  assert.deepEqual(profiles.sharedConfigItems(path.join(root, 'none')), []);
+
+  const r = await profiles.copySharedConfig(from, to, ['mcp'], trash, 'p-x');
+  assert.deepEqual(r.copied, ['claude_desktop_config.json']);
+  assert.equal(fs.readFileSync(path.join(to, 'claude_desktop_config.json'), 'utf8'), '{"mcpServers":{"a":{}}}');
+  assert.equal(fs.readFileSync(path.join(r.movedAsideTo, 'claude_desktop_config.json'), 'utf8'), '{"old":true}');
+  assert.ok(!fs.existsSync(path.join(to, 'Claude Extensions')));
+
+  await profiles.copySharedConfig(from, to, ['extensions'], trash, 'p-x');
+  assert.ok(fs.existsSync(path.join(to, 'Claude Extensions', 'ext1', 'manifest.json')));
+  assert.ok(!fs.existsSync(path.join(to, 'Cookies')));
+});
